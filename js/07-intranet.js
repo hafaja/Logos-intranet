@@ -58,98 +58,20 @@ Object.assign(TOURS, {
     { sel: '#screen-gestionpersonal nav.cmp-menu summary', es: 'Cada grupo se <b>abre y se cierra</b>: así las listas largas no estorban.', ca: 'Cada grup s\'<b>obre i es tanca</b>: així les llistes llargues no molesten.' }
   ]}
 });
-let __tour = null;
-function tourElemento(p){
-  let lista = [];
-  try { lista = Array.from(document.querySelectorAll(p.sel)); } catch(e){}
-  const vis = el => el && el.offsetParent !== null && el.getBoundingClientRect().width > 0;
-  if(p.txt){ const re = new RegExp(p.txt, 'i'); lista = lista.filter(el => re.test(el.textContent || '')); }
-  return lista.find(vis) || null;
-}
-function tourVisto(n){ try { return !!localStorage.getItem('logos_tour_' + n + '_' + (CURRENT_USER ? CURRENT_USER.id : '')); } catch(e){ return true; } }
-function tourMarcarVisto(n){ try { localStorage.setItem('logos_tour_' + n + '_' + (CURRENT_USER ? CURRENT_USER.id : ''), '1'); } catch(e){} }
-function tourIniciar(nombre){
-  const t = TOURS[nombre]; if(!t) return;
-  const pasos = t.pasos.filter(p => tourElemento(p));
-  if(!pasos.length) return;
-  tourCerrar(true); try { jorCerrar(); } catch(e){}
-  __tour = { nombre, pasos, i: 0 };
-  const ov = document.createElement('div'); ov.id = 'tour-ov'; ov.className = 'tour-ov';
-  ov.innerHTML = '<div class="tour-luz" id="tour-luz"></div><div class="tour-punto" id="tour-punto"></div><div class="tour-globo" id="tour-globo" role="dialog" aria-live="polite"></div>';
-  ov.addEventListener('click', e => { if(e.target === ov) tourCerrar(); });
-  document.body.appendChild(ov);
-  document.addEventListener('keydown', tourTeclas);
-  window.addEventListener('resize', tourPintar);
-  tourPintar();
-}
-function tourTeclas(e){ if(!__tour) return; if(e.key === 'Escape') tourCerrar(); else if(e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); tourMover(1); } else if(e.key === 'ArrowLeft') tourMover(-1); }
-function tourMover(d){
-  if(!__tour) return;
-  const n = __tour.i + d;
-  if(n >= __tour.pasos.length){ tourCerrar(); return; }
-  if(n < 0) return;
-  __tour.i = n; tourPintar();
-}
-function tourPintar(){
-  if(!__tour) return;
-  const p = __tour.pasos[__tour.i], el = tourElemento(p), ca = LANG_I === 'ca';
-  if(!el){ tourMover(1); return; }
-  try { el.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch(e){}
-  const r = el.getBoundingClientRect(), m = 6;
-  const luz = document.getElementById('tour-luz'), punto = document.getElementById('tour-punto'), g = document.getElementById('tour-globo');
-  Object.assign(luz.style, { left: (r.left - m) + 'px', top: (r.top - m) + 'px', width: (r.width + m * 2) + 'px', height: (r.height + m * 2) + 'px' });
-  const grande = r.height > 220;
-  Object.assign(punto.style, { left: (grande ? r.left + r.width / 2 : r.left + Math.min(r.width / 2, 60)) - 18 + 'px', top: (grande ? r.top + 90 : r.top + r.height / 2) - 18 + 'px' });
-  const N = __tour.pasos.length, ult = __tour.i === N - 1;
-  const nom = String(CURRENT_USER_NOMBRE || '').trim().split(/\s+/)[0];
-  const t = TOURS[__tour.nombre], tit = t ? (ca ? t.titulo[1] : t.titulo[0]) : '';
-  g.innerHTML = `<button class="tour-x" onclick="tourCerrar()" title="${acL('Cerrar la visita (Esc)', 'Tancar la visita (Esc)')}" aria-label="${acL('Cerrar', 'Tancar')}">✕</button><div class="tour-cab"><span class="tour-lam">λ</span><span>${__tour.i === 0 && nom ? acL('¡Hola, ', 'Hola, ') + escAttr(nom) + '! ' : ''}${acL('Logos te guía', 'Logos et guia')} · ${escAttr(tit)}</span></div>
-    <div class="tour-barra"><i style="width:${Math.round((__tour.i + 1) / __tour.pasos.length * 100)}%"></i></div>
-    <div class="tour-txt">${ca ? p.ca : p.es}</div>
-    <div class="tour-pie"><span class="tour-n">${__tour.i + 1} / ${N}</span>
-      <span class="tour-bts">${__tour.i ? `<button class="tour-b tour-b2" onclick="tourMover(-1)">←</button>` : `<button class="tour-b tour-b2" onclick="tourCerrar()">${acL('Saltar', 'Saltar')}</button>`}
-      <button class="tour-b" onclick="tourMover(1)">${ult ? acL('¡Entendido!', 'Entesos!') : acL('Siguiente', 'Següent') + ' →'}</button></span></div>`;
-  // colocación del globo: a la derecha si es el menú o algo alto; si no, debajo o encima
-  const gw = Math.min(330, innerWidth - 24); g.style.width = gw + 'px';
-  const gh = g.offsetHeight || 140;
-  let x, y, flecha;
-  if(p.lado === 'der' || (grande && r.right + gw + 24 < innerWidth)){ x = r.right + 18; y = Math.max(12, Math.min(r.top + 40, innerHeight - gh - 12)); flecha = 'izq'; }
-  else if(r.bottom + gh + 22 < innerHeight){ x = r.left + r.width / 2 - gw / 2; y = r.bottom + 16; flecha = 'arriba'; }
-  else { x = r.left + r.width / 2 - gw / 2; y = r.top - gh - 16; flecha = 'abajo'; }
-  x = Math.max(12, Math.min(x, innerWidth - gw - 12)); y = Math.max(12, y);
-  Object.assign(g.style, { left: x + 'px', top: y + 'px' });
-  g.dataset.flecha = flecha;
-  const fx = flecha === 'izq' ? 0 : Math.max(18, Math.min(r.left + r.width / 2 - x, gw - 18));
-  g.style.setProperty('--fx', fx + 'px');
-  const b = g.querySelector('.tour-b:not(.tour-b2)'); if(b) b.focus({ preventScroll: true });
-}
-function tourCerrar(silencio){
-  if(__tour && !silencio) tourMarcarVisto(__tour.nombre);
-  __tour = null;
-  const ov = document.getElementById('tour-ov'); if(ov) ov.remove();
-  document.removeEventListener('keydown', tourTeclas);
-  window.removeEventListener('resize', tourPintar);
-}
+
+
+
+
+
+
+
+
+
 function tourPantallaActual(){ const a = document.querySelector('.screen.active'); const n = a ? a.id.replace('screen-', '') : ''; return TOURS[n] ? n : null; }
 // Primera vez en cada pantalla: la visita empieza sola (una vez por persona)
-function tourAuto(nombre){
-  if(!CURRENT_USER || !IS_STAFF || tourVisto(nombre) || __tour) return;
-  let n = 0;
-  const intentar = () => {
-    if(tourPantallaActual() !== nombre || __tour || tourVisto(nombre)) return;
-    // si hay otra ventana delante (bienvenida del Aula, aviso de fichar…), se espera a que se cierre
-    if(document.querySelector('#av-guia-ov, .sg-ov, .mfa, #bloqueo-ov, .gi-ov, .guia-ov, #jor-panel')){ if(++n < 300) setTimeout(intentar, 1000); return; }
-    tourIniciar(nombre);
-  };
-  setTimeout(intentar, 900);
-}
+
 // Botón «🎯 Visita guiada» en cada pantalla con visita
-function tourBoton(nombre, host, antes){
-  if(!host || host.querySelector('.tour-lanzar')) return;
-  const b = document.createElement('button'); b.className = 'tour-lanzar'; b.type = 'button';
-  b.innerHTML = '🎯 ' + acL('Visita guiada', 'Visita guiada'); b.onclick = () => tourIniciar(nombre);
-  if(antes) host.insertBefore(b, antes); else host.appendChild(b);
-}
+
 (function(){
   const envolver = (fn, nombre, ponerBoton) => {
     const o = window[fn]; if(typeof o !== 'function') return;
