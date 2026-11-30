@@ -11040,11 +11040,15 @@ async function crearProyecto(){
   renderProyectosScreen();
 }
 
+// v329 · + entidad (Logos / Joves) y «Publicar en la web» (SQL-134).
 // v323 · La administración puede corregir el nombre y la descripción de un proyecto.
 //        Las actuaciones que llevaban el nombre antiguo como «Proyecto / trámite» se actualizan con el nuevo.
 async function proyEditarAbrir(proyectoId){
   const esCA = LANG_I === 'ca';
-  const { data: pr } = await sb.from('proyectos').select('id, nombre, descripcion, fecha_inicio, fecha_final').eq('id', proyectoId).maybeSingle();
+  // v329 · también entidad y publicación en la web (SQL-134). Si aún no se ha ejecutado, se edita como antes.
+  let { data: pr, error: prErr } = await sb.from('proyectos').select('id, nombre, descripcion, fecha_inicio, fecha_final, entidad, publicar_web, web_texto, web_imagen').eq('id', proyectoId).maybeSingle();
+  const webOK = !prErr;
+  if(prErr) ({ data: pr } = await sb.from('proyectos').select('id, nombre, descripcion, fecha_inicio, fecha_final').eq('id', proyectoId).maybeSingle());
   if(!pr) return;
   const ov = document.createElement('div'); ov.className = 'inact-ov'; ov.id = 'pj-ed-ov'; ov.style.zIndex = '10040';
   ov.innerHTML = `<div class="inact-card" style="max-width:520px;text-align:left;">
@@ -11056,8 +11060,16 @@ async function proyEditarAbrir(proyectoId){
       <div class="field" style="flex:1;min-width:150px;"><label>🏁 ${esCA ? 'Data de tancament' : 'Fecha de cierre'}</label><input type="date" id="pj-ed-fin" value="${escAttr(String(pr.fecha_final || '').slice(0, 10))}" style="width:100%;"></div>
     </div>
     <p class="subtle" style="font-size:12.5px;margin:6px 0 0;">${esCA ? 'Les actuacions que portaven el nom antic també es canviaran al nou.' : 'Las actuaciones que llevaban el nombre antiguo también se cambiarán al nuevo.'}</p>
+    ${webOK ? `<div style="margin-top:14px;padding:12px;border:1px solid var(--line, #e3e0d6);border-radius:12px;background:rgba(201,162,39,.06);">
+      <div style="font-weight:700;margin-bottom:8px;">🌐 ${esCA ? 'Al web' : 'En la web'}</div>
+      <div class="field"><label>${esCA ? 'Entitat' : 'Entidad'}</label><select id="pj-ed-ent" style="width:100%;"><option value="logos"${pr.entidad !== 'joves' ? ' selected' : ''}>Logos · logostgn.cat</option><option value="joves"${pr.entidad === 'joves' ? ' selected' : ''}>Joves en Acció · jovesaccio.cat</option></select></div>
+      <label style="display:flex;gap:8px;align-items:center;margin:8px 0;font-weight:600;"><input type="checkbox" id="pj-ed-pub"${pr.publicar_web ? ' checked' : ''}> ${esCA ? 'Publicar aquest projecte al web' : 'Publicar este proyecto en la web'}</label>
+      <div class="field"><label>${esCA ? 'Text per al web (si es deixa buit, s\'usa la descripció)' : 'Texto para la web (si se deja vacío, se usa la descripción)'}</label><textarea id="pj-ed-wtxt" rows="3" maxlength="600" style="width:100%;">${escAttr(pr.web_texto || '')}</textarea></div>
+      <div class="field"><label>🖼️ ${esCA ? 'Imatge (enllaç https, opcional)' : 'Imagen (enlace https, opcional)'}</label><input id="pj-ed-wimg" value="${escAttr(pr.web_imagen || '')}" placeholder="https://…" style="width:100%;"></div>
+      <p class="subtle" style="font-size:12px;margin:4px 0 0;">${esCA ? 'El web només mostra el nom, el text, la imatge, les dates i xifres sumades (persones, actuacions, hores d\'atenció, insercions). Mai noms de persones. Xifres de 1 a 4 surten com «menys de 5».' : 'La web solo muestra el nombre, el texto, la imagen, las fechas y cifras sumadas (personas, actuaciones, horas de atención, inserciones). Nunca nombres de personas. Cifras de 1 a 4 salen como «menos de 5».'}</p>
+    </div>` : `<p class="subtle" style="font-size:12px;margin:10px 0 0;">🌐 ${esCA ? 'Per publicar projectes al web cal executar l\'SQL-134 a Supabase.' : 'Para publicar proyectos en la web hay que ejecutar el SQL-134 en Supabase.'}</p>`}
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;"><button class="link-btn" onclick="document.getElementById('pj-ed-ov').remove()">${esCA ? 'Cancel·lar' : 'Cancelar'}</button><button class="primary-btn" id="pj-ed-ok" onclick="proyEditarGuardar('${proyectoId}')">💾 ${esCA ? 'Desar' : 'Guardar'}</button></div></div>`;
-  ov.dataset.antes = pr.nombre || '';
+  ov.dataset.antes = pr.nombre || ''; ov.dataset.web = webOK ? '1' : '';
   document.body.appendChild(ov);
   setTimeout(() => { const i = document.getElementById('pj-ed-nom'); if(i){ i.focus(); i.select(); } }, 50);
 }
@@ -11070,8 +11082,15 @@ async function proyEditarGuardar(proyectoId){
   if(fecha_inicio && fecha_final && fecha_final < fecha_inicio){ alert(esCA ? 'La data de tancament no pot ser anterior a la d\'inici.' : 'La fecha de cierre no puede ser anterior a la de inicio.'); return; }
   const antes = ov.dataset.antes || '';
   if(nombre.length < 3){ alert(esCA ? 'Escriu un nom de projecte.' : 'Escribe un nombre de proyecto.'); return; }
+  const cambios = { nombre, descripcion, fecha_inicio, fecha_final };
+  if(ov.dataset.web){
+    const img = document.getElementById('pj-ed-wimg').value.trim();
+    if(img && !/^https:\/\/\S+$/i.test(img)){ alert(esCA ? 'L\'enllaç de la imatge ha de començar per https://' : 'El enlace de la imagen debe empezar por https://'); return; }
+    Object.assign(cambios, { entidad: document.getElementById('pj-ed-ent').value, publicar_web: document.getElementById('pj-ed-pub').checked,
+      web_texto: document.getElementById('pj-ed-wtxt').value.trim() || null, web_imagen: img || null });
+  }
   const b = document.getElementById('pj-ed-ok'); b.disabled = true;
-  const { data, error } = await sb.from('proyectos').update({ nombre, descripcion, fecha_inicio, fecha_final }).eq('id', proyectoId).select('id');
+  const { data, error } = await sb.from('proyectos').update(cambios).eq('id', proyectoId).select('id');
   b.disabled = false;
   if(error || !(data || []).length){ alert(error ? error.message : (esCA ? 'No s\'ha desat: cal executar l\'SQL-126 a Supabase (permís d\'administració per editar projectes).' : 'No se ha guardado: hay que ejecutar el SQL-126 en Supabase (permiso de administración para editar proyectos).')); return; }
   if(antes && antes !== nombre){
