@@ -11040,6 +11040,7 @@ async function crearProyecto(){
   renderProyectosScreen();
 }
 
+// v330 · la ventana de editar proyecto se desplaza (no cabía en pantallas bajas) y Guardar queda siempre visible.
 // v329 · + entidad (Logos / Joves) y «Publicar en la web» (SQL-134).
 // v323 · La administración puede corregir el nombre y la descripción de un proyecto.
 //        Las actuaciones que llevaban el nombre antiguo como «Proyecto / trámite» se actualizan con el nuevo.
@@ -11051,7 +11052,8 @@ async function proyEditarAbrir(proyectoId){
   if(prErr) ({ data: pr } = await sb.from('proyectos').select('id, nombre, descripcion, fecha_inicio, fecha_final').eq('id', proyectoId).maybeSingle());
   if(!pr) return;
   const ov = document.createElement('div'); ov.className = 'inact-ov'; ov.id = 'pj-ed-ov'; ov.style.zIndex = '10040';
-  ov.innerHTML = `<div class="inact-card" style="max-width:520px;text-align:left;">
+  ov.style.overflowY = 'auto'; ov.style.alignItems = 'flex-start'; ov.style.padding = '16px';
+  ov.innerHTML = `<div class="inact-card" style="max-width:520px;width:100%;text-align:left;max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain;margin:auto;">
     <h3 style="margin:0 0 12px;">✏️ ${esCA ? 'Editar el projecte' : 'Editar el proyecto'}</h3>
     <div class="field"><label>${esCA ? 'Nom' : 'Nombre'}</label><input id="pj-ed-nom" value="${escAttr(pr.nombre || '')}" style="width:100%;"></div>
     <div class="field"><label>${esCA ? 'Descripció' : 'Descripción'}</label><textarea id="pj-ed-desc" rows="3" style="width:100%;">${escAttr(pr.descripcion || '')}</textarea></div>
@@ -11068,7 +11070,7 @@ async function proyEditarAbrir(proyectoId){
       <div class="field"><label>🖼️ ${esCA ? 'Imatge (enllaç https, opcional)' : 'Imagen (enlace https, opcional)'}</label><input id="pj-ed-wimg" value="${escAttr(pr.web_imagen || '')}" placeholder="https://…" style="width:100%;"></div>
       <p class="subtle" style="font-size:12px;margin:4px 0 0;">${esCA ? 'El web només mostra el nom, el text, la imatge, les dates i xifres sumades (persones, actuacions, hores d\'atenció, insercions). Mai noms de persones. Xifres de 1 a 4 surten com «menys de 5».' : 'La web solo muestra el nombre, el texto, la imagen, las fechas y cifras sumadas (personas, actuaciones, horas de atención, inserciones). Nunca nombres de personas. Cifras de 1 a 4 salen como «menos de 5».'}</p>
     </div>` : `<p class="subtle" style="font-size:12px;margin:10px 0 0;">🌐 ${esCA ? 'Per publicar projectes al web cal executar l\'SQL-134 a Supabase.' : 'Para publicar proyectos en la web hay que ejecutar el SQL-134 en Supabase.'}</p>`}
-    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;"><button class="link-btn" onclick="document.getElementById('pj-ed-ov').remove()">${esCA ? 'Cancel·lar' : 'Cancelar'}</button><button class="primary-btn" id="pj-ed-ok" onclick="proyEditarGuardar('${proyectoId}')">💾 ${esCA ? 'Desar' : 'Guardar'}</button></div></div>`;
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;position:sticky;bottom:-1px;background:inherit;padding:10px 0 2px;"><button class="link-btn" onclick="document.getElementById('pj-ed-ov').remove()">${esCA ? 'Cancel·lar' : 'Cancelar'}</button><button class="primary-btn" id="pj-ed-ok" onclick="proyEditarGuardar('${proyectoId}')">💾 ${esCA ? 'Desar' : 'Guardar'}</button></div></div>`;
   ov.dataset.antes = pr.nombre || ''; ov.dataset.web = webOK ? '1' : '';
   document.body.appendChild(ov);
   setTimeout(() => { const i = document.getElementById('pj-ed-nom'); if(i){ i.focus(); i.select(); } }, 50);
