@@ -11040,6 +11040,7 @@ async function crearProyecto(){
   renderProyectosScreen();
 }
 
+// v331 · foto del proyecto para la web: se sube desde el ordenador (SQL-135).
 // v330 · la ventana de editar proyecto se desplaza (no cabía en pantallas bajas) y Guardar queda siempre visible.
 // v329 · + entidad (Logos / Joves) y «Publicar en la web» (SQL-134).
 // v323 · La administración puede corregir el nombre y la descripción de un proyecto.
@@ -11067,13 +11068,47 @@ async function proyEditarAbrir(proyectoId){
       <div class="field"><label>${esCA ? 'Entitat' : 'Entidad'}</label><select id="pj-ed-ent" style="width:100%;"><option value="logos"${pr.entidad !== 'joves' ? ' selected' : ''}>Logos · logostgn.cat</option><option value="joves"${pr.entidad === 'joves' ? ' selected' : ''}>Joves en Acció · jovesaccio.cat</option></select></div>
       <label style="display:flex;gap:8px;align-items:center;margin:8px 0;font-weight:600;"><input type="checkbox" id="pj-ed-pub"${pr.publicar_web ? ' checked' : ''}> ${esCA ? 'Publicar aquest projecte al web' : 'Publicar este proyecto en la web'}</label>
       <div class="field"><label>${esCA ? 'Text per al web (si es deixa buit, s\'usa la descripció)' : 'Texto para la web (si se deja vacío, se usa la descripción)'}</label><textarea id="pj-ed-wtxt" rows="3" maxlength="600" style="width:100%;">${escAttr(pr.web_texto || '')}</textarea></div>
-      <div class="field"><label>🖼️ ${esCA ? 'Imatge (enllaç https, opcional)' : 'Imagen (enlace https, opcional)'}</label><input id="pj-ed-wimg" value="${escAttr(pr.web_imagen || '')}" placeholder="https://…" style="width:100%;"></div>
+      <div class="field"><label>🖼️ ${esCA ? 'Imatge (opcional)' : 'Imagen (opcional)'}</label>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+          <img id="pj-ed-wprev" alt="" src="${escAttr(pr.web_imagen || '')}" style="width:120px;height:68px;object-fit:cover;border-radius:10px;background:#f1eee6;${pr.web_imagen ? '' : 'display:none;'}">
+          <label class="link-btn" style="cursor:pointer;border:1px dashed #c9a227;border-radius:10px;padding:8px 12px;">📤 ${esCA ? 'Pujar des de l\'ordinador' : 'Subir desde el ordenador'}<input type="file" id="pj-ed-wfile" accept="image/*" style="display:none;" onchange="proyWebFoto('${proyectoId}', this)"></label>
+          <button type="button" class="link-btn" id="pj-ed-wquita" style="${pr.web_imagen ? '' : 'display:none;'}" onclick="document.getElementById('pj-ed-wimg').value='';this.style.display='none';document.getElementById('pj-ed-wprev').style.display='none';">🗑️ ${esCA ? 'Treure' : 'Quitar'}</button>
+          <span id="pj-ed-wmsg" class="subtle" style="font-size:12px;"></span>
+        </div>
+        <input id="pj-ed-wimg" value="${escAttr(pr.web_imagen || '')}" placeholder="${esCA ? 'o enganxa un enllaç https://…' : 'o pega un enlace https://…'}" style="width:100%;margin-top:8px;" oninput="const v=this.value.trim(),im=document.getElementById('pj-ed-wprev');if(v.toLowerCase().indexOf('https://')===0){im.src=v;im.style.display='';}else{im.style.display='none';}"></div>
       <p class="subtle" style="font-size:12px;margin:4px 0 0;">${esCA ? 'El web només mostra el nom, el text, la imatge, les dates i xifres sumades (persones, actuacions, hores d\'atenció, insercions). Mai noms de persones. Xifres de 1 a 4 surten com «menys de 5».' : 'La web solo muestra el nombre, el texto, la imagen, las fechas y cifras sumadas (personas, actuaciones, horas de atención, inserciones). Nunca nombres de personas. Cifras de 1 a 4 salen como «menos de 5».'}</p>
     </div>` : `<p class="subtle" style="font-size:12px;margin:10px 0 0;">🌐 ${esCA ? 'Per publicar projectes al web cal executar l\'SQL-134 a Supabase.' : 'Para publicar proyectos en la web hay que ejecutar el SQL-134 en Supabase.'}</p>`}
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;position:sticky;bottom:-1px;background:inherit;padding:10px 0 2px;"><button class="link-btn" onclick="document.getElementById('pj-ed-ov').remove()">${esCA ? 'Cancel·lar' : 'Cancelar'}</button><button class="primary-btn" id="pj-ed-ok" onclick="proyEditarGuardar('${proyectoId}')">💾 ${esCA ? 'Desar' : 'Guardar'}</button></div></div>`;
   ov.dataset.antes = pr.nombre || ''; ov.dataset.web = webOK ? '1' : '';
   document.body.appendChild(ov);
   setTimeout(() => { const i = document.getElementById('pj-ed-nom'); if(i){ i.focus(); i.select(); } }, 50);
+}
+// v331 · Foto del proyecto para la web subida desde el ordenador (bucket público «web-proyectos», SQL-135).
+//        Se reduce a 1600 px en JPG antes de subirla para que la web cargue rápido.
+async function proyWebFoto(proyectoId, input){
+  const esCA = LANG_I === 'ca';
+  const file = input && input.files && input.files[0]; if(!file) return;
+  const msg = document.getElementById('pj-ed-wmsg');
+  if(!/^image\//.test(file.type)){ alert(esCA ? 'Tria una imatge (JPG, PNG o WebP).' : 'Elige una imagen (JPG, PNG o WebP).'); input.value = ''; return; }
+  msg.textContent = esCA ? 'Pujant…' : 'Subiendo…';
+  try {
+    const blob = await new Promise((ok, ko) => { const img = new Image(); img.onload = () => { const k = Math.min(1, 1600 / Math.max(img.width, img.height)), cv = document.createElement('canvas'); cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k); const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height); c.drawImage(img, 0, 0, cv.width, cv.height); cv.toBlob(b => b ? ok(b) : ko(new Error('imagen')), 'image/jpeg', 0.85); URL.revokeObjectURL(img.src); }; img.onerror = () => ko(new Error(esCA ? 'No és una imatge vàlida' : 'No es una imagen válida')); img.src = URL.createObjectURL(file); });
+    const ruta = `p/${proyectoId}-${Date.now()}.jpg`;
+    const { error } = await sb.storage.from('web-proyectos').upload(ruta, blob, { contentType: 'image/jpeg', upsert: false });
+    if(error) throw error;
+    const url = sb.storage.from('web-proyectos').getPublicUrl(ruta).data.publicUrl;
+    document.getElementById('pj-ed-wimg').value = url;
+    const im = document.getElementById('pj-ed-wprev'); im.src = url; im.style.display = '';
+    document.getElementById('pj-ed-wquita').style.display = '';
+    msg.textContent = '✅ ' + (esCA ? 'Imatge pujada. Prem «Desar».' : 'Imagen subida. Pulsa «Guardar».');
+  } catch(e){
+    const m = String(e && e.message || e);
+    msg.textContent = '';
+    alert(/bucket|not found|row-level|policy|403|400/i.test(m)
+      ? (esCA ? 'No s\'ha pogut pujar: cal executar l\'SQL-135 a Supabase.\n\n' : 'No se ha podido subir: hay que ejecutar el SQL-135 en Supabase.\n\n') + m
+      : (esCA ? 'No s\'ha pogut pujar la imatge: ' : 'No se ha podido subir la imagen: ') + m);
+  }
+  input.value = '';
 }
 async function proyEditarGuardar(proyectoId){
   const esCA = LANG_I === 'ca';
