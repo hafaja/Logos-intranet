@@ -3108,7 +3108,7 @@ function jaiError(cont, err){
 function jaiTabsHtml(){
   const esCA = LANG_I === 'ca';
   const b = (id, txt) => `<button class="imp-tab${__jaiTab === id ? ' on' : ''}" onclick="renderJovenesScreen('${id}')">${txt}</button>`;
-  return `<div class="imp-tabs">${b('usuarios', '👥 ' + (esCA?'Els meus usuaris':'Mis usuarios'))}${b('actividades', '🗓️ ' + (esCA?'Activitats':'Actividades'))}${b('menores', '👨‍👩‍👧 ' + (esCA?'Famílies i menors':'Familias y menores'))}${b('salida', '🚪 ' + (esCA?'Sortir sol/a':'Salir solo/a'))}${b('impacto', '📈 ' + (esCA?'Avaluació i impacte':'Evaluación e impacto'))}</div><div id="ja-resumen" class="ja-resumen"></div>`;
+  return `<div class="imp-tabs">${b('usuarios', '👥 ' + (esCA?'Els meus usuaris':'Mis usuarios'))}${b('actividades', '🗓️ ' + (esCA?'Activitats':'Actividades'))}${b('menores', '👨‍👩‍👧 ' + (esCA?'Famílies i menors':'Familias y menores'))}${b('llista', '📋 ' + (esCA?'Llista Petit Lleure':'Lista Petit Lleure'))}${b('salida', '🚪 ' + (esCA?'Sortir sol/a':'Salir solo/a'))}${b('impacto', '📈 ' + (esCA?'Avaluació i impacte':'Evaluación e impacto'))}</div><div id="ja-resumen" class="ja-resumen"></div>`;
 }
 
 // ---------- resumen con cifras (arriba en todas las pestañas y en el inicio de las profesionales) ----------
@@ -3158,12 +3158,128 @@ async function jaiResumenPintar(){
   try { host.innerHTML = jaiResumenHtml(await jaiResumenDatos()); } catch(e) {}
 }
 
+// v332 · Llista de participants del Petit Lleure (SQL-137). Només personal de Joves en acció i administració.
+//        Cerca per nom/tutor i per franja d'edat, alta i edició, baixa (s'amaga, no s'esborra) i descàrrega en Word.
+let __plLista = [], __plF = { q: '', min: '', max: '', baixes: false };
+function plEdatAvui(p){
+  if(p.edat == null) return null;
+  const d = p.edat_data ? new Date(String(p.edat_data).slice(0, 10) + 'T00:00:00') : new Date();
+  const anys = Math.floor((Date.now() - d.getTime()) / (365.25 * 86400000));
+  return p.edat + Math.max(0, anys);
+}
+function plFiltrats(){
+  const q = (__plF.q || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const mn = __plF.min === '' ? null : +__plF.min, mx = __plF.max === '' ? null : +__plF.max;
+  return __plLista.filter(p => (__plF.baixes ? !p.actiu : p.actiu))
+    .filter(p => { const e = plEdatAvui(p); return (mn == null || (e != null && e >= mn)) && (mx == null || (e != null && e <= mx)); })
+    .filter(p => !q || ((p.nom || '') + ' ' + (p.tutor || '') + ' ' + (p.telefon || '')).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').includes(q))
+    .sort((a, b) => (plEdatAvui(a) ?? 99) - (plEdatAvui(b) ?? 99) || String(a.nom).localeCompare(String(b.nom)));
+}
+async function renderJovenesLlista(cont){
+  const esCA = LANG_I === 'ca';
+  const { data, error } = await sb.from('petit_lleure_participants').select('*').order('nom');
+  if(error){
+    cont.innerHTML = jaiTabsHtml() + `<div class="panel-card" style="background:var(--alert-soft);border-color:var(--alert);"><strong>⚠️ ${esCA ? 'Cal executar l\'SQL-137 a Supabase' : 'Hay que ejecutar el SQL-137 en Supabase'}</strong><br><span class="subtle">${escAttr(error.message || '')}</span></div>`;
+    return;
+  }
+  __plLista = data || [];
+  const opt = (v, sel) => `<option value="${v}"${String(sel) === String(v) ? ' selected' : ''}>${v === '' ? '—' : v}</option>`;
+  const edats = [''].concat(Array.from({ length: 19 }, (_, i) => i));
+  const franja = (a, b, t) => `<button type="button" class="chip" style="cursor:pointer;border:1px solid var(--line,#e3e0d6);background:#fff;padding:6px 10px;border-radius:99px;" onclick="__plF.min='${a}';__plF.max='${b}';renderJovenesScreen('llista')">${t}</button>`;
+  cont.innerHTML = jaiTabsHtml() + `<div class="panel-card">
+    <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;justify-content:space-between;">
+      <div><h3 style="margin:0;">📋 ${esCA ? 'Participants del Petit Lleure' : 'Participantes del Petit Lleure'}</h3>
+        <div class="subtle" style="font-size:12.5px;">🔒 ${esCA ? 'Només ho veuen l\'equip de Joves en acció i l\'administració.' : 'Solo lo ven el equipo de Jóvenes en acción y la administración.'}</div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="primary-btn" style="width:auto;margin:0;" onclick="plEditar('')">➕ ${esCA ? 'Afegir participant' : 'Añadir participante'}</button>
+        <button class="link-btn" style="border:1px solid var(--line,#e3e0d6);border-radius:10px;padding:8px 12px;" onclick="plWord()">📄 ${esCA ? 'Descarregar en Word' : 'Descargar en Word'}</button>
+      </div>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-top:14px;">
+      <div class="field" style="flex:1;min-width:200px;margin:0;"><label>🔎 ${esCA ? 'Nom, tutor o telèfon' : 'Nombre, tutor o teléfono'}</label><input id="pl-q" value="${escAttr(__plF.q)}" oninput="__plF.q=this.value;plPintar()" style="width:100%;"></div>
+      <div class="field" style="margin:0;"><label>${esCA ? 'Edat des de' : 'Edad desde'}</label><select onchange="__plF.min=this.value;plPintar()">${edats.map(v => opt(v, __plF.min)).join('')}</select></div>
+      <div class="field" style="margin:0;"><label>${esCA ? 'fins a' : 'hasta'}</label><select onchange="__plF.max=this.value;plPintar()">${edats.map(v => opt(v, __plF.max)).join('')}</select></div>
+      <label style="display:flex;gap:6px;align-items:center;font-size:13px;"><input type="checkbox" ${__plF.baixes ? 'checked' : ''} onchange="__plF.baixes=this.checked;plPintar()"> ${esCA ? 'Veure les baixes' : 'Ver las bajas'}</label>
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">${franja('', '', esCA ? 'Totes les edats' : 'Todas las edades')}${franja(3, 5, '3–5')}${franja(6, 8, '6–8')}${franja(9, 11, '9–11')}${franja(12, 18, '12+')}</div>
+    <div id="pl-taula" style="margin-top:14px;"></div></div>`;
+  plPintar();
+}
+function plPintar(){
+  const esCA = LANG_I === 'ca', host = document.getElementById('pl-taula'); if(!host) return;
+  const l = plFiltrats();
+  const fr = (__plF.min !== '' || __plF.max !== '') ? ` · ${esCA ? 'edat' : 'edad'} ${__plF.min === '' ? '…' : __plF.min}–${__plF.max === '' ? '…' : __plF.max}` : '';
+  host.innerHTML = `<div class="subtle" style="margin-bottom:8px;"><strong>${l.length}</strong> ${esCA ? 'participants' : 'participantes'}${fr}</div>` + (l.length ? `<div style="overflow-x:auto;"><table class="tabla" style="width:100%;border-collapse:collapse;font-size:14px;">
+    <thead><tr style="text-align:left;border-bottom:2px solid var(--line,#e3e0d6);"><th style="padding:8px;">${esCA ? 'Nom' : 'Nombre'}</th><th style="padding:8px;">${esCA ? 'Edat' : 'Edad'}</th><th style="padding:8px;">${esCA ? 'Tutor/a' : 'Tutor/a'}</th><th style="padding:8px;">${esCA ? 'Telèfon' : 'Teléfono'}</th><th style="padding:8px;">${esCA ? 'Consentiment' : 'Consentimiento'}</th><th></th></tr></thead>
+    <tbody>${l.map(p => `<tr style="border-bottom:1px solid var(--line,#eee);">
+      <td style="padding:8px;font-weight:600;">${escAttr(p.nom)}</td><td style="padding:8px;">${plEdatAvui(p) ?? '—'}</td><td style="padding:8px;">${escAttr(p.tutor || '—')}</td>
+      <td style="padding:8px;">${p.telefon ? `<a href="tel:${escAttr(String(p.telefon).replace(/\s/g, ''))}">${escAttr(p.telefon)}</a>` : '—'}</td>
+      <td style="padding:8px;">${p.consentiment ? '✅' : `<span style="color:#9a6a00;">⏳ ${esCA ? 'pendent' : 'pendiente'}</span>`}</td>
+      <td style="padding:8px;text-align:right;white-space:nowrap;"><button class="link-btn" onclick="plEditar('${p.id}')">✏️</button></td></tr>`).join('')}</tbody></table></div>`
+    : `<div class="placeholder">${esCA ? 'Cap participant amb aquest filtre.' : 'Ningún participante con este filtro.'}</div>`);
+}
+function plEditar(id){
+  const esCA = LANG_I === 'ca';
+  const p = __plLista.find(x => x.id === id) || { nom: '', edat: '', tutor: '', telefon: '', consentiment: false, notes: '', actiu: true };
+  const ov = document.createElement('div'); ov.className = 'inact-ov'; ov.id = 'pl-ov'; ov.style.zIndex = '10040'; ov.style.overflowY = 'auto';
+  ov.innerHTML = `<div class="inact-card" style="max-width:460px;width:100%;text-align:left;max-height:calc(100dvh - 32px);overflow-y:auto;margin:auto;">
+    <h3 style="margin:0 0 12px;">${id ? '✏️ ' + (esCA ? 'Editar participant' : 'Editar participante') : '➕ ' + (esCA ? 'Nou participant' : 'Nuevo participante')}</h3>
+    <div class="field"><label>${esCA ? 'Nom' : 'Nombre'} *</label><input id="pl-nom" value="${escAttr(p.nom || '')}" style="width:100%;"></div>
+    <div class="field"><label>${esCA ? 'Edat (anys)' : 'Edad (años)'}</label><input id="pl-edat" type="number" min="0" max="25" value="${escAttr(id ? (plEdatAvui(p) ?? '') : '')}" style="width:120px;"></div>
+    <div class="field"><label>${esCA ? 'Tutor/a' : 'Tutor/a'}</label><input id="pl-tutor" value="${escAttr(p.tutor || '')}" style="width:100%;"></div>
+    <div class="field"><label>${esCA ? 'Telèfon' : 'Teléfono'}</label><input id="pl-tel" type="tel" value="${escAttr(p.telefon || '')}" style="width:100%;"></div>
+    <label style="display:flex;gap:8px;align-items:center;margin:8px 0;font-weight:600;"><input type="checkbox" id="pl-cons" ${p.consentiment ? 'checked' : ''}> ${esCA ? 'Consentiment signat' : 'Consentimiento firmado'}</label>
+    <div class="field"><label>${esCA ? 'Notes' : 'Notas'}</label><textarea id="pl-notes" rows="2" style="width:100%;">${escAttr(p.notes || '')}</textarea></div>
+    <div style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;margin-top:12px;">
+      <div>${id ? `<button class="link-btn" onclick="plBaixa('${id}', ${p.actiu ? 'false' : 'true'})">${p.actiu ? '📦 ' + (esCA ? 'Donar de baixa' : 'Dar de baja') : '↩️ ' + (esCA ? 'Tornar a donar d\'alta' : 'Volver a dar de alta')}</button>` : ''}</div>
+      <div style="display:flex;gap:8px;"><button class="link-btn" onclick="document.getElementById('pl-ov').remove()">${esCA ? 'Cancel·lar' : 'Cancelar'}</button><button class="primary-btn" style="width:auto;margin:0;" id="pl-ok" onclick="plGuardar('${id}')">💾 ${esCA ? 'Desar' : 'Guardar'}</button></div>
+    </div></div>`;
+  document.body.appendChild(ov);
+  setTimeout(() => { const i = document.getElementById('pl-nom'); if(i) i.focus(); }, 50);
+}
+async function plGuardar(id){
+  const esCA = LANG_I === 'ca', v = k => document.getElementById(k).value.trim();
+  const nom = v('pl-nom').replace(/\s+/g, ' '); if(nom.length < 2){ alert(esCA ? 'Escriu el nom.' : 'Escribe el nombre.'); return; }
+  const e = v('pl-edat'), fila = { nom, edat: e === '' ? null : Math.max(0, Math.min(25, parseInt(e, 10))), edat_data: isoLocal(), tutor: v('pl-tutor') || null, telefon: v('pl-tel') || null, consentiment: document.getElementById('pl-cons').checked, notes: v('pl-notes') || null };
+  const b = document.getElementById('pl-ok'); b.disabled = true;
+  const r = id ? await sb.from('petit_lleure_participants').update(fila).eq('id', id).select('id') : await sb.from('petit_lleure_participants').insert(fila).select('id');
+  b.disabled = false;
+  if(r.error || !(r.data || []).length){ alert(r.error ? r.error.message : (esCA ? 'No s\'ha desat (sense permís).' : 'No se ha guardado (sin permiso).')); return; }
+  document.getElementById('pl-ov').remove();
+  try { m3Toast('✅ ' + (esCA ? 'Desat' : 'Guardado')); } catch(e){}
+  renderJovenesScreen('llista');
+}
+async function plBaixa(id, actiu){
+  const esCA = LANG_I === 'ca';
+  if(!actiu && !confirm(esCA ? 'Donar de baixa aquest participant? Es guarda però deixa de sortir a la llista.' : '¿Dar de baja a este participante? Se guarda pero deja de salir en la lista.')) return;
+  const { error } = await sb.from('petit_lleure_participants').update({ actiu }).eq('id', id);
+  if(error){ alert(error.message); return; }
+  const ov = document.getElementById('pl-ov'); if(ov) ov.remove();
+  renderJovenesScreen('llista');
+}
+function plWord(){
+  const esCA = LANG_I === 'ca', l = plFiltrats(), e = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const fr = (__plF.min !== '' || __plF.max !== '') ? `${esCA ? 'Edat' : 'Edad'}: ${__plF.min === '' ? '…' : __plF.min}–${__plF.max === '' ? '…' : __plF.max} ${esCA ? 'anys' : 'años'}` : (esCA ? 'Totes les edats' : 'Todas las edades');
+  const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>Petit Lleure</title>
+    <style>body{font-family:Calibri,Arial,sans-serif;font-size:11pt}h1{font-size:16pt;color:#1E3F66;margin:0}p{margin:4pt 0}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:4pt 6pt;text-align:left}th{background:#E8EEF6}</style></head><body>
+    <h1>Joves en Acció · ${esCA ? 'Participants del Petit Lleure' : 'Participantes del Petit Lleure'}</h1>
+    <p>${e(fr)}${__plF.q ? ' · ' + e(__plF.q) : ''} · ${l.length} ${esCA ? 'participants' : 'participantes'} · ${new Date().toLocaleDateString(esCA ? 'ca-ES' : 'es-ES')}</p>
+    <p style="font-size:9pt;color:#666">${esCA ? 'Document confidencial: dades de menors. No compartir fora de l\'equip.' : 'Documento confidencial: datos de menores. No compartir fuera del equipo.'}</p>
+    <table><tr><th>#</th><th>${esCA ? 'Nom' : 'Nombre'}</th><th>${esCA ? 'Edat' : 'Edad'}</th><th>Tutor/a</th><th>${esCA ? 'Telèfon' : 'Teléfono'}</th><th>${esCA ? 'Consentiment' : 'Consentimiento'}</th></tr>
+    ${l.map((p, i) => `<tr><td>${i + 1}</td><td>${e(p.nom)}</td><td>${e(plEdatAvui(p) ?? '')}</td><td>${e(p.tutor)}</td><td>${e(p.telefon)}</td><td>${p.consentiment ? (esCA ? 'Sí' : 'Sí') : (esCA ? 'Pendent' : 'Pendiente')}</td></tr>`).join('')}</table></body></html>`;
+  const blob = new Blob(['﻿', html], { type: 'application/msword' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = `Petit-Lleure-participants${__plF.min !== '' || __plF.max !== '' ? '-' + (__plF.min || '0') + '-' + (__plF.max || 'mes') : ''}.doc`;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+
 async function renderJovenesScreen(tab){
   if(tab) __jaiTab = tab;
   const cont = document.getElementById('jovenes-content');
   cont.innerHTML = `<div class="placeholder">${TI[LANG_I].cargando}</div>`;
   if(__jaiTab === 'usuarios') await renderJovenesUsuarios(cont);
   else if(__jaiTab === 'menores') await renderJovenesMenores(cont);
+  else if(__jaiTab === 'llista') await renderJovenesLlista(cont);
   else if(__jaiTab === 'salida') await renderJovenesSalida(cont);
   else if(__jaiTab === 'impacto') await renderJovenesImpacto(cont);
   else await renderJovenesActividades(cont);
@@ -11040,6 +11156,7 @@ async function crearProyecto(){
   renderProyectosScreen();
 }
 
+// v332 · Joves en acció: pestaña «Llista Petit Lleure» (SQL-137).
 // v331 · foto del proyecto para la web: se sube desde el ordenador (SQL-135).
 // v330 · la ventana de editar proyecto se desplaza (no cabía en pantallas bajas) y Guardar queda siempre visible.
 // v329 · + entidad (Logos / Joves) y «Publicar en la web» (SQL-134).
