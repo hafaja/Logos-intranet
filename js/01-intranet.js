@@ -11156,6 +11156,7 @@ async function crearProyecto(){
   renderProyectosScreen();
 }
 
+// v333 · Añadir persona al equipo: si el correo ya existía (desactivado), se ofrece reactivarlo.
 // v332 · Joves en acció: pestaña «Llista Petit Lleure» (SQL-137).
 // v331 · foto del proyecto para la web: se sube desde el ordenador (SQL-135).
 // v330 · la ventana de editar proyecto se desplaza (no cabía en pantallas bajas) y Guardar queda siempre visible.

@@ -2275,7 +2275,25 @@ async function agregarTecnico(){
   if(ambito === 'docente'){ fila.ambito = 'docente'; fila.acepta_citas = false; }
   if(ambito === 'tecnico_rrhh') fila.es_rrhh = true;
   const { error } = await sb.from('staff').insert(fila);
-  if(error){ alert(error.message); return; }
+  if(error){
+    // v333 · Si el correo ya estaba (p. ej. desactivado y oculto de la lista), se ofrece reactivarlo con estos datos
+    if(error.code === '23505' || /duplicate key|staff_pkey/i.test(error.message || '')){
+      const { data: ya } = await sb.from('staff').select('email, nombre, activo').eq('email', email).maybeSingle();
+      const quien = (ya && ya.nombre) ? `${ya.nombre} (${email})` : email;
+      const msg = ya && ya.activo === false
+        ? acL(`${quien} ya estaba en la plataforma pero desactivado/a.\n\n¿Reactivarlo/a con el nombre y el rol que has elegido?`, `${quien} ja era a la plataforma però desactivat/da.\n\nReactivar-lo/la amb el nom i el rol que has triat?`)
+        : acL(`${quien} ya está en el equipo.\n\n¿Actualizar su nombre y rol con lo que has elegido?`, `${quien} ja és a l'equip.\n\nActualitzar-ne el nom i el rol amb el que has triat?`);
+      if(!confirm(msg)) return;
+      const { email: _e, ...cambios } = fila;
+      const r = typeof staffCambiar === 'function' ? await staffCambiar(email, cambios) : await sb.from('staff').update(cambios).eq('email', email);
+      if(r && r.error){ alert(r.error.message); return; }
+      try { m3Toast('✅ ' + acL('Reactivado en el equipo', 'Reactivat a l\'equip')); } catch(e){}
+      input.value = '';
+      renderAdministrador();
+      return;
+    }
+    alert(error.message); return;
+  }
   renderAdministrador();
 }
 
