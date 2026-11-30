@@ -1,4 +1,4 @@
-// Módulo «contenidos» de Logos Intranet v327 · se carga solo cuando hace falta (fase 2)
+// Módulo «contenidos» de Logos Intranet v328 · se carga solo cuando hace falta (fase 2)
 // ← 01-intranet.js
 async function renderFormacionesScreen(){
   const cont = document.getElementById('formaciones-content'); if(!cont) return;

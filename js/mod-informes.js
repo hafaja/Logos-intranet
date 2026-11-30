@@ -1,4 +1,4 @@
-// Módulo «informes» de Logos Intranet v327 · se carga solo cuando hace falta (fase 2)
+// Módulo «informes» de Logos Intranet v328 · se carga solo cuando hace falta (fase 2)
 // ← 01-intranet.js
 async function jusExcel(){
   const D = window.__jusDatos; if(!D) return;

@@ -1,4 +1,4 @@
-// Módulo «familias» de Logos Intranet v327 · se carga solo cuando hace falta (fase 2)
+// Módulo «familias» de Logos Intranet v328 · se carga solo cuando hace falta (fase 2)
 // ← 01-intranet.js
 const JM_MARCADORES = ['familia', 'menor', 'actividad', 'cuando', 'donde', 'dias', 'llevar_frase', 'falta', 'plazo_frase'];
 

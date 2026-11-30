@@ -1,4 +1,4 @@
-// Módulo «admin» de Logos Intranet v327 · se carga solo cuando hace falta (fase 2)
+// Módulo «admin» de Logos Intranet v328 · se carga solo cuando hace falta (fase 2)
 // ← 01-intranet.js
 let __vcAvisoT = 0;
 
