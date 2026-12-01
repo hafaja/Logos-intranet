@@ -2886,7 +2886,7 @@ async function descargarAutorizacionSalidaPDF(a, esCA){
 let __jaiTab = 'usuarios';
 // ---------- v279 · JÓVENES EN ACCIÓN · «Mis usuarios»: listado de los jóvenes de cada técnica y el trabajo hecho con cada uno ----------
 // Los jóvenes (menores_familia) cuentan también en Personas usuarias → Estadísticas y Listados (tipo de ficha «Jóvenes en acción»).
-const JUS_TIPOS = [['seguimiento', '📝', 'Seguimiento', 'Seguiment'], ['tutoria', '🤝', 'Tutoría / acompañamiento', 'Tutoria / acompanyament'], ['actividad', '🎯', 'Actividad o taller', 'Activitat o taller'], ['familia', '👨‍👩‍👧', 'Contacto con la familia', 'Contacte amb la família'], ['coordinacion', '🏫', 'Coordinación (escuela, servicios)', 'Coordinació (escola, serveis)'], ['otro', '➕', 'Otro', 'Altre']];
+const JUS_TIPOS = [['atencion', '🗂️', 'Atención', 'Atenció'], ['seguimiento', '📝', 'Seguimiento', 'Seguiment'], ['tutoria', '🤝', 'Tutoría / acompañamiento', 'Tutoria / acompanyament'], ['actividad', '🎯', 'Actividad o taller', 'Activitat o taller'], ['familia', '👨‍👩‍👧', 'Contacto con la familia', 'Contacte amb la família'], ['coordinacion', '🏫', 'Coordinación (escuela, servicios)', 'Coordinació (escola, serveis)'], ['otro', '➕', 'Otro', 'Altre']];
 window.__jus = window.__jus || { q: '', solo: 'mios', ver: 60 };
 async function renderJovenesUsuarios(cont){
   cont.innerHTML = jaiTabsHtml() + `<div id="ja-usuarios"><div class="placeholder">${TI[LANG_I].cargando}</div></div>`;
@@ -2930,13 +2930,13 @@ function jusPintar(){
   const fila = m => { const f = D.fam[m.familiar_usuario_id] || D.fam['libre:' + m.id] || {}, tr = jusTrabajoDe(m), ult = tr[0], tecs = [...new Set(tr.map(a => String(nombreTecnico(a.tecnico_email) || a.tecnico_email).split(' ')[0]))];
     return `<tr>
       <td style="width:28px;"><input type="checkbox" class="jus-ck" value="${escAttr(m.id)}"${sel.has(String(m.id)) ? ' checked' : ''} onchange="jusMarcar(this.value, this.checked)" style="width:auto;margin:0;"></td>
-      <td><strong>${escAttr(m.nombre_completo || '—')}</strong>${m.fecha_nacimiento ? `<div class="subtle" style="margin:0;font-size:11.5px;">${jaEdad(m.fecha_nacimiento)} ${acL('años', 'anys')}</div>` : ''}</td>
+      <td><strong>${escAttr(m.nombre_completo || '—')}</strong>${plEdatAvui(m) != null ? `<div class="subtle" style="margin:0;font-size:11.5px;">${plEdatAvui(m)} ${acL('años', 'anys')}${m.programa === 'petit_lleure' ? ' · Petit Lleure' : ''}${m.seguimiento_estado === 'cerrado' ? ' · 🔒' : ''}</div>` : ''}</td>
       <td>${D.sexoOk ? `<select class="jus-sx" onchange="jusSexo('${escAttr(m.id)}', this.value)"><option value="">—</option>${Object.entries(sx).map(([k, t]) => `<option value="${k}"${m.sexo === k ? ' selected' : ''}>${t}</option>`).join('')}</select>` : '—'}</td>
       <td>${escAttr(f.nombre_completo || '—')}${f.telefono ? `<div class="subtle" style="margin:0;font-size:11.5px;">📞 ${escAttr(f.telefono)}</div>` : ''}</td>
       <td style="text-align:center;">${D.nAct[m.id] || 0}</td>
       <td style="text-align:center;"><strong>${tr.length}</strong></td>
       <td>${ult ? `${fechaCorta(ult.fecha)} · ${escAttr(ult.objetivo || '')}` : `<span class="subtle" style="margin:0;">${acL('Nada apuntado aún', 'Res apuntat encara')}</span>`}${tecs.length ? `<div class="subtle" style="margin:0;font-size:11.5px;">${escAttr(tecs.join(', '))}</div>` : ''}</td>
-      <td style="white-space:nowrap;"><button class="sv-btn pri" style="padding:5px 10px;font-size:12.5px;" onclick="jusApuntar('${escAttr(m.id)}')">➕ ${acL('Apuntar trabajo', 'Apuntar feina')}</button> <button class="link-btn" style="font-size:12.5px;" onclick="jusHistorial('${escAttr(m.id)}')">📜 ${acL('Historial', 'Historial')}</button></td></tr>`; };
+      <td style="white-space:nowrap;"><button class="link-btn" title="${acL('Ficha y seguimiento', 'Fitxa i seguiment')}" onclick="plFicha('${escAttr(m.id)}')">📂</button> <button class="sv-btn pri" style="padding:5px 10px;font-size:12.5px;" onclick="jusApuntar('${escAttr(m.id)}')">➕ ${acL('Apuntar trabajo', 'Apuntar feina')}</button> <button class="link-btn" style="font-size:12.5px;" onclick="jusHistorial('${escAttr(m.id)}')">📜 ${acL('Historial', 'Historial')}</button></td></tr>`; };
   setTimeout(jusSelBarra, 0);
   box.innerHTML = `
     <div class="sd-kpis" style="margin:0 0 12px;">
@@ -3108,7 +3108,7 @@ function jaiError(cont, err){
 function jaiTabsHtml(){
   const esCA = LANG_I === 'ca';
   const b = (id, txt) => `<button class="imp-tab${__jaiTab === id ? ' on' : ''}" onclick="renderJovenesScreen('${id}')">${txt}</button>`;
-  return `<div class="imp-tabs">${b('usuarios', '👥 ' + (esCA?'Els meus usuaris':'Mis usuarios'))}${b('actividades', '🗓️ ' + (esCA?'Activitats':'Actividades'))}${b('menores', '👨‍👩‍👧 ' + (esCA?'Famílies i menors':'Familias y menores'))}${b('llista', '📋 ' + (esCA?'Llista Petit Lleure':'Lista Petit Lleure'))}${b('salida', '🚪 ' + (esCA?'Sortir sol/a':'Salir solo/a'))}${b('impacto', '📈 ' + (esCA?'Avaluació i impacte':'Evaluación e impacto'))}</div><div id="ja-resumen" class="ja-resumen"></div>`;
+  return `<div class="imp-tabs">${b('usuarios', '👥 ' + (esCA?'Els meus usuaris':'Mis usuarios'))}${b('actividades', '🗓️ ' + (esCA?'Activitats':'Actividades'))}${b('menores', '👨‍👩‍👧 ' + (esCA?'Famílies i menors':'Familias y menores'))}${b('llista', '📋 ' + (esCA?'Llista Petit Lleure':'Lista Petit Lleure'))}${b('xat', '💬 ' + (esCA?'Missatges famílies':'Mensajes familias'))}${b('salida', '🚪 ' + (esCA?'Sortir sol/a':'Salir solo/a'))}${b('impacto', '📈 ' + (esCA?'Avaluació i impacte':'Evaluación e impacto'))}</div><div id="ja-resumen" class="ja-resumen"></div>`;
 }
 
 // ---------- resumen con cifras (arriba en todas las pestañas y en el inicio de las profesionales) ----------
@@ -3158,38 +3158,46 @@ async function jaiResumenPintar(){
   try { host.innerHTML = jaiResumenHtml(await jaiResumenDatos()); } catch(e) {}
 }
 
-// v332 · Llista de participants del Petit Lleure (SQL-137). Només personal de Joves en acció i administració.
-//        Cerca per nom/tutor i per franja d'edat, alta i edició, baixa (s'amaga, no s'esborra) i descàrrega en Word.
+// v334 · Llista del Petit Lleure = jóvenes de la lista general (menores_familia, programa «petit_lleure», SQL-138).
+//        Así salen también en «Els meus usuaris», en la búsqueda, en «Apuntar feina» y en las cifras.
+//        Ficha con historial y seguimiento hasta el cierre; consentimiento en papel o firmado en el móvil con QR.
 let __plLista = [], __plF = { q: '', min: '', max: '', baixes: false };
-function plEdatAvui(p){
-  if(p.edat == null) return null;
-  const d = p.edat_data ? new Date(String(p.edat_data).slice(0, 10) + 'T00:00:00') : new Date();
-  const anys = Math.floor((Date.now() - d.getTime()) / (365.25 * 86400000));
-  return p.edat + Math.max(0, anys);
+function plEdatAvui(m){
+  if(m.fecha_nacimiento){ const e = parseInt(jaEdad(m.fecha_nacimiento), 10); return isNaN(e) ? null : e; }
+  if(m.edad_aprox == null) return null;
+  const d = m.edad_aprox_fecha ? new Date(String(m.edad_aprox_fecha).slice(0, 10) + 'T00:00:00') : new Date();
+  return m.edad_aprox + Math.max(0, Math.floor((Date.now() - d.getTime()) / (365.25 * 86400000)));
+}
+function plConsentHtml(m, conBoton){
+  const esCA = LANG_I === 'ca';
+  const t = m.consentimiento_tipo === 'digital' ? `<span title="${escAttr(m.consentimiento_firmante || '')}">✍️ ${esCA ? 'Signat digital' : 'Firmado digital'}${m.consentimiento_fecha ? ' · ' + fechaCorta(m.consentimiento_fecha) : ''}</span>`
+    : m.consentimiento_tipo === 'paper' ? `📄 ${esCA ? 'En paper' : 'En papel'}`
+    : `<span style="color:#9a6a00;">⏳ ${esCA ? 'Pendent' : 'Pendiente'}</span>`;
+  return t + (conBoton && m.consentimiento_tipo !== 'digital' ? ` <button class="link-btn" style="font-size:12px;" title="${esCA ? 'Signar en el mòbil amb QR' : 'Firmar en el móvil con QR'}" onclick="plQr('${m.id}')">📱 QR</button>` : '');
 }
 function plFiltrats(){
-  const q = (__plF.q || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const q = normTxt(__plF.q || '');
   const mn = __plF.min === '' ? null : +__plF.min, mx = __plF.max === '' ? null : +__plF.max;
-  return __plLista.filter(p => (__plF.baixes ? !p.actiu : p.actiu))
-    .filter(p => { const e = plEdatAvui(p); return (mn == null || (e != null && e >= mn)) && (mx == null || (e != null && e <= mx)); })
-    .filter(p => !q || ((p.nom || '') + ' ' + (p.tutor || '') + ' ' + (p.telefon || '')).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').includes(q))
-    .sort((a, b) => (plEdatAvui(a) ?? 99) - (plEdatAvui(b) ?? 99) || String(a.nom).localeCompare(String(b.nom)));
+  return __plLista.filter(m => (__plF.baixes ? m.seguimiento_estado === 'cerrado' : m.seguimiento_estado !== 'cerrado'))
+    .filter(m => { const e = plEdatAvui(m); return (mn == null || (e != null && e >= mn)) && (mx == null || (e != null && e <= mx)); })
+    .filter(m => !q || normTxt([m.nombre_completo, m.familia_nombre, m.familia_telefono].join(' ')).includes(q))
+    .sort((x, y) => (plEdatAvui(x) ?? 99) - (plEdatAvui(y) ?? 99) || String(x.nombre_completo).localeCompare(String(y.nombre_completo)));
 }
 async function renderJovenesLlista(cont){
   const esCA = LANG_I === 'ca';
-  const { data, error } = await sb.from('petit_lleure_participants').select('*').order('nom');
+  const { data, error } = await sb.from('menores_familia').select('*').eq('programa', 'petit_lleure').order('nombre_completo');
   if(error){
-    cont.innerHTML = jaiTabsHtml() + `<div class="panel-card" style="background:var(--alert-soft);border-color:var(--alert);"><strong>⚠️ ${esCA ? 'Cal executar l\'SQL-137 a Supabase' : 'Hay que ejecutar el SQL-137 en Supabase'}</strong><br><span class="subtle">${escAttr(error.message || '')}</span></div>`;
+    cont.innerHTML = jaiTabsHtml() + `<div class="panel-card" style="background:var(--alert-soft);border-color:var(--alert);"><strong>⚠️ ${esCA ? 'Cal executar l\'SQL-138 a Supabase' : 'Hay que ejecutar el SQL-138 en Supabase'}</strong><br><span class="subtle">${escAttr(error.message || '')}</span></div>`;
     return;
   }
   __plLista = data || [];
   const opt = (v, sel) => `<option value="${v}"${String(sel) === String(v) ? ' selected' : ''}>${v === '' ? '—' : v}</option>`;
   const edats = [''].concat(Array.from({ length: 19 }, (_, i) => i));
-  const franja = (a, b, t) => `<button type="button" class="chip" style="cursor:pointer;border:1px solid var(--line,#e3e0d6);background:#fff;padding:6px 10px;border-radius:99px;" onclick="__plF.min='${a}';__plF.max='${b}';renderJovenesScreen('llista')">${t}</button>`;
+  const franja = (x, y, t) => `<button type="button" style="cursor:pointer;border:1px solid var(--line,#e3e0d6);background:#fff;padding:6px 10px;border-radius:99px;font-size:12.5px;" onclick="__plF.min='${x}';__plF.max='${y}';renderJovenesScreen('llista')">${t}</button>`;
   cont.innerHTML = jaiTabsHtml() + `<div class="panel-card">
     <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;justify-content:space-between;">
       <div><h3 style="margin:0;">📋 ${esCA ? 'Participants del Petit Lleure' : 'Participantes del Petit Lleure'}</h3>
-        <div class="subtle" style="font-size:12.5px;">🔒 ${esCA ? 'Només ho veuen l\'equip de Joves en acció i l\'administració.' : 'Solo lo ven el equipo de Jóvenes en acción y la administración.'}</div></div>
+        <div class="subtle" style="font-size:12.5px;">🔒 ${esCA ? 'Només ho veuen l\'equip de Joves en acció i l\'administració. També surten a «Els meus usuaris».' : 'Solo lo ven el equipo de Jóvenes en acción y la administración. También salen en «Mis usuarios».'}</div></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button class="primary-btn" style="width:auto;margin:0;" onclick="plEditar('')">➕ ${esCA ? 'Afegir participant' : 'Añadir participante'}</button>
         <button class="link-btn" style="border:1px solid var(--line,#e3e0d6);border-radius:10px;padding:8px 12px;" onclick="plWord()">📄 ${esCA ? 'Descarregar en Word' : 'Descargar en Word'}</button>
@@ -3199,7 +3207,7 @@ async function renderJovenesLlista(cont){
       <div class="field" style="flex:1;min-width:200px;margin:0;"><label>🔎 ${esCA ? 'Nom, tutor o telèfon' : 'Nombre, tutor o teléfono'}</label><input id="pl-q" value="${escAttr(__plF.q)}" oninput="__plF.q=this.value;plPintar()" style="width:100%;"></div>
       <div class="field" style="margin:0;"><label>${esCA ? 'Edat des de' : 'Edad desde'}</label><select onchange="__plF.min=this.value;plPintar()">${edats.map(v => opt(v, __plF.min)).join('')}</select></div>
       <div class="field" style="margin:0;"><label>${esCA ? 'fins a' : 'hasta'}</label><select onchange="__plF.max=this.value;plPintar()">${edats.map(v => opt(v, __plF.max)).join('')}</select></div>
-      <label style="display:flex;gap:6px;align-items:center;font-size:13px;"><input type="checkbox" ${__plF.baixes ? 'checked' : ''} onchange="__plF.baixes=this.checked;plPintar()"> ${esCA ? 'Veure les baixes' : 'Ver las bajas'}</label>
+      <label style="display:flex;gap:6px;align-items:center;font-size:13px;"><input type="checkbox" ${__plF.baixes ? 'checked' : ''} onchange="__plF.baixes=this.checked;plPintar()" style="width:auto;margin:0;"> ${esCA ? 'Veure els seguiments tancats' : 'Ver los seguimientos cerrados'}</label>
     </div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">${franja('', '', esCA ? 'Totes les edats' : 'Todas las edades')}${franja(3, 5, '3–5')}${franja(6, 8, '6–8')}${franja(9, 11, '9–11')}${franja(12, 18, '12+')}</div>
     <div id="pl-taula" style="margin-top:14px;"></div></div>`;
@@ -3209,68 +3217,209 @@ function plPintar(){
   const esCA = LANG_I === 'ca', host = document.getElementById('pl-taula'); if(!host) return;
   const l = plFiltrats();
   const fr = (__plF.min !== '' || __plF.max !== '') ? ` · ${esCA ? 'edat' : 'edad'} ${__plF.min === '' ? '…' : __plF.min}–${__plF.max === '' ? '…' : __plF.max}` : '';
-  host.innerHTML = `<div class="subtle" style="margin-bottom:8px;"><strong>${l.length}</strong> ${esCA ? 'participants' : 'participantes'}${fr}</div>` + (l.length ? `<div style="overflow-x:auto;"><table class="tabla" style="width:100%;border-collapse:collapse;font-size:14px;">
-    <thead><tr style="text-align:left;border-bottom:2px solid var(--line,#e3e0d6);"><th style="padding:8px;">${esCA ? 'Nom' : 'Nombre'}</th><th style="padding:8px;">${esCA ? 'Edat' : 'Edad'}</th><th style="padding:8px;">${esCA ? 'Tutor/a' : 'Tutor/a'}</th><th style="padding:8px;">${esCA ? 'Telèfon' : 'Teléfono'}</th><th style="padding:8px;">${esCA ? 'Consentiment' : 'Consentimiento'}</th><th></th></tr></thead>
-    <tbody>${l.map(p => `<tr style="border-bottom:1px solid var(--line,#eee);">
-      <td style="padding:8px;font-weight:600;">${escAttr(p.nom)}</td><td style="padding:8px;">${plEdatAvui(p) ?? '—'}</td><td style="padding:8px;">${escAttr(p.tutor || '—')}</td>
-      <td style="padding:8px;">${p.telefon ? `<a href="tel:${escAttr(String(p.telefon).replace(/\s/g, ''))}">${escAttr(p.telefon)}</a>` : '—'}</td>
-      <td style="padding:8px;">${p.consentiment ? '✅' : `<span style="color:#9a6a00;">⏳ ${esCA ? 'pendent' : 'pendiente'}</span>`}</td>
-      <td style="padding:8px;text-align:right;white-space:nowrap;"><button class="link-btn" onclick="plEditar('${p.id}')">✏️</button></td></tr>`).join('')}</tbody></table></div>`
+  const nPaper = l.filter(m => m.consentimiento_tipo === 'paper').length, nDig = l.filter(m => m.consentimiento_tipo === 'digital').length;
+  host.innerHTML = `<div class="subtle" style="margin-bottom:8px;"><strong>${l.length}</strong> ${esCA ? 'participants' : 'participantes'}${fr} · 📄 ${nPaper} ${esCA ? 'en paper' : 'en papel'} · ✍️ ${nDig} ${esCA ? 'digitals' : 'digitales'}</div>` + (l.length ? `<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:14px;">
+    <thead><tr style="text-align:left;border-bottom:2px solid var(--line,#e3e0d6);"><th style="padding:8px;">${esCA ? 'Nom' : 'Nombre'}</th><th style="padding:8px;">${esCA ? 'Edat' : 'Edad'}</th><th style="padding:8px;">Tutor/a</th><th style="padding:8px;">${esCA ? 'Telèfon' : 'Teléfono'}</th><th style="padding:8px;">${esCA ? 'Consentiment' : 'Consentimiento'}</th><th></th></tr></thead>
+    <tbody>${l.map(m => `<tr style="border-bottom:1px solid var(--line,#eee);">
+      <td style="padding:8px;font-weight:600;">${escAttr(m.nombre_completo)}</td><td style="padding:8px;">${plEdatAvui(m) ?? '—'}</td><td style="padding:8px;">${escAttr(m.familia_nombre || '—')}</td>
+      <td style="padding:8px;">${m.familia_telefono ? `<a href="tel:${escAttr(String(m.familia_telefono).replace(/\s/g, ''))}">${escAttr(m.familia_telefono)}</a>` : '—'}</td>
+      <td style="padding:8px;">${plConsentHtml(m, true)}</td>
+      <td style="padding:8px;text-align:right;white-space:nowrap;"><button class="link-btn" title="${esCA ? 'Fitxa i seguiment' : 'Ficha y seguimiento'}" onclick="plFicha('${m.id}')">📂</button> <button class="link-btn" title="${esCA ? 'Editar' : 'Editar'}" onclick="plEditar('${m.id}')">✏️</button></td></tr>`).join('')}</tbody></table></div>`
     : `<div class="placeholder">${esCA ? 'Cap participant amb aquest filtre.' : 'Ningún participante con este filtro.'}</div>`);
 }
 function plEditar(id){
   const esCA = LANG_I === 'ca';
-  const p = __plLista.find(x => x.id === id) || { nom: '', edat: '', tutor: '', telefon: '', consentiment: false, notes: '', actiu: true };
+  const m = __plLista.find(x => String(x.id) === String(id)) || { nombre_completo: '', familia_nombre: '', familia_telefono: '', consentimiento_tipo: 'paper' };
   const ov = document.createElement('div'); ov.className = 'inact-ov'; ov.id = 'pl-ov'; ov.style.zIndex = '10040'; ov.style.overflowY = 'auto';
   ov.innerHTML = `<div class="inact-card" style="max-width:460px;width:100%;text-align:left;max-height:calc(100dvh - 32px);overflow-y:auto;margin:auto;">
-    <h3 style="margin:0 0 12px;">${id ? '✏️ ' + (esCA ? 'Editar participant' : 'Editar participante') : '➕ ' + (esCA ? 'Nou participant' : 'Nuevo participante')}</h3>
-    <div class="field"><label>${esCA ? 'Nom' : 'Nombre'} *</label><input id="pl-nom" value="${escAttr(p.nom || '')}" style="width:100%;"></div>
-    <div class="field"><label>${esCA ? 'Edat (anys)' : 'Edad (años)'}</label><input id="pl-edat" type="number" min="0" max="25" value="${escAttr(id ? (plEdatAvui(p) ?? '') : '')}" style="width:120px;"></div>
-    <div class="field"><label>${esCA ? 'Tutor/a' : 'Tutor/a'}</label><input id="pl-tutor" value="${escAttr(p.tutor || '')}" style="width:100%;"></div>
-    <div class="field"><label>${esCA ? 'Telèfon' : 'Teléfono'}</label><input id="pl-tel" type="tel" value="${escAttr(p.telefon || '')}" style="width:100%;"></div>
-    <label style="display:flex;gap:8px;align-items:center;margin:8px 0;font-weight:600;"><input type="checkbox" id="pl-cons" ${p.consentiment ? 'checked' : ''}> ${esCA ? 'Consentiment signat' : 'Consentimiento firmado'}</label>
-    <div class="field"><label>${esCA ? 'Notes' : 'Notas'}</label><textarea id="pl-notes" rows="2" style="width:100%;">${escAttr(p.notes || '')}</textarea></div>
-    <div style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;margin-top:12px;">
-      <div>${id ? `<button class="link-btn" onclick="plBaixa('${id}', ${p.actiu ? 'false' : 'true'})">${p.actiu ? '📦 ' + (esCA ? 'Donar de baixa' : 'Dar de baja') : '↩️ ' + (esCA ? 'Tornar a donar d\'alta' : 'Volver a dar de alta')}</button>` : ''}</div>
-      <div style="display:flex;gap:8px;"><button class="link-btn" onclick="document.getElementById('pl-ov').remove()">${esCA ? 'Cancel·lar' : 'Cancelar'}</button><button class="primary-btn" style="width:auto;margin:0;" id="pl-ok" onclick="plGuardar('${id}')">💾 ${esCA ? 'Desar' : 'Guardar'}</button></div>
+    <h3 style="margin:0 0 12px;">${id ? '✏️ ' + (esCA ? 'Editar participant' : 'Editar participante') : '➕ ' + (esCA ? 'Nou participant del Petit Lleure' : 'Nuevo participante del Petit Lleure')}</h3>
+    <div class="field"><label>${esCA ? 'Nom i cognoms' : 'Nombre y apellidos'} *</label><input id="pl-nom" value="${escAttr(m.nombre_completo || '')}" style="width:100%;"></div>
+    ${m.fecha_nacimiento ? `<p class="subtle">${esCA ? 'Edat' : 'Edad'}: ${plEdatAvui(m)} (${esCA ? 'per data de naixement' : 'por fecha de nacimiento'})</p>` : `<div class="field"><label>${esCA ? 'Edat (anys)' : 'Edad (años)'}</label><input id="pl-edat" type="number" min="0" max="25" value="${escAttr(id ? (plEdatAvui(m) ?? '') : '')}" style="width:120px;"></div>`}
+    <div class="field"><label>Tutor/a</label><input id="pl-tutor" value="${escAttr(m.familia_nombre || '')}" style="width:100%;"></div>
+    <div class="field"><label>${esCA ? 'Telèfon' : 'Teléfono'}</label><input id="pl-tel" type="tel" value="${escAttr(m.familia_telefono || '')}" style="width:100%;"></div>
+    <div class="field"><label>${esCA ? 'Consentiment' : 'Consentimiento'}</label>${m.consentimiento_tipo === 'digital' ? `<div>${plConsentHtml(m, false)}</div>` : `<select id="pl-cons" style="width:100%;"><option value="paper"${m.consentimiento_tipo === 'paper' ? ' selected' : ''}>📄 ${esCA ? 'Signat en paper' : 'Firmado en papel'}</option><option value=""${!m.consentimiento_tipo ? ' selected' : ''}>⏳ ${esCA ? 'Pendent (es pot signar amb QR)' : 'Pendiente (se puede firmar con QR)'}</option></select>`}</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px;">
+      <button class="link-btn" onclick="document.getElementById('pl-ov').remove()">${esCA ? 'Cancel·lar' : 'Cancelar'}</button><button class="primary-btn" style="width:auto;margin:0;" id="pl-ok" onclick="plGuardar('${id}')">💾 ${esCA ? 'Desar' : 'Guardar'}</button>
     </div></div>`;
   document.body.appendChild(ov);
   setTimeout(() => { const i = document.getElementById('pl-nom'); if(i) i.focus(); }, 50);
 }
 async function plGuardar(id){
-  const esCA = LANG_I === 'ca', v = k => document.getElementById(k).value.trim();
-  const nom = v('pl-nom').replace(/\s+/g, ' '); if(nom.length < 2){ alert(esCA ? 'Escriu el nom.' : 'Escribe el nombre.'); return; }
-  const e = v('pl-edat'), fila = { nom, edat: e === '' ? null : Math.max(0, Math.min(25, parseInt(e, 10))), edat_data: isoLocal(), tutor: v('pl-tutor') || null, telefon: v('pl-tel') || null, consentiment: document.getElementById('pl-cons').checked, notes: v('pl-notes') || null };
+  const esCA = LANG_I === 'ca', v = k => { const el = document.getElementById(k); return el ? el.value.trim() : null; };
+  const nom = (v('pl-nom') || '').replace(/\s+/g, ' '); if(nom.length < 2){ alert(esCA ? 'Escriu el nom.' : 'Escribe el nombre.'); return; }
+  const fila = { nombre_completo: nom, familia_nombre: v('pl-tutor') || null, familia_telefono: v('pl-tel') || null };
+  const e = v('pl-edat'); if(e !== null){ fila.edad_aprox = e === '' ? null : Math.max(0, Math.min(25, parseInt(e, 10))); fila.edad_aprox_fecha = isoLocal(); }
+  const c = document.getElementById('pl-cons'); if(c) fila.consentimiento_tipo = c.value || null;
+  if(!id) Object.assign(fila, { programa: 'petit_lleure', seguimiento_estado: 'abierto' });
   const b = document.getElementById('pl-ok'); b.disabled = true;
-  const r = id ? await sb.from('petit_lleure_participants').update(fila).eq('id', id).select('id') : await sb.from('petit_lleure_participants').insert(fila).select('id');
+  const r = id ? await sb.from('menores_familia').update(fila).eq('id', id).select('id') : await sb.from('menores_familia').insert(fila).select('id');
   b.disabled = false;
-  if(r.error || !(r.data || []).length){ alert(r.error ? r.error.message : (esCA ? 'No s\'ha desat (sense permís).' : 'No se ha guardado (sin permiso).')); return; }
+  if(r.error || !(r.data || []).length){ alert(r.error ? (/programa|edad_aprox|consentimiento_tipo|seguimiento/i.test(r.error.message || '') ? (esCA ? 'Cal executar l\'SQL-138 a Supabase.' : 'Hay que ejecutar el SQL-138 en Supabase.') : r.error.message) : (esCA ? 'No s\'ha desat (sense permís).' : 'No se ha guardado (sin permiso).')); return; }
   document.getElementById('pl-ov').remove();
+  window.__estCache = null; window.__estDatos = null;
   try { m3Toast('✅ ' + (esCA ? 'Desat' : 'Guardado')); } catch(e){}
-  renderJovenesScreen('llista');
+  renderJovenesScreen(__jaiTab === 'usuarios' ? 'usuarios' : 'llista');
 }
-async function plBaixa(id, actiu){
+// Ficha del joven: datos, consentimiento, todo lo apuntado y el seguimiento hasta el cierre
+async function plFicha(id){
   const esCA = LANG_I === 'ca';
-  if(!actiu && !confirm(esCA ? 'Donar de baixa aquest participant? Es guarda però deixa de sortir a la llista.' : '¿Dar de baja a este participante? Se guarda pero deja de salir en la lista.')) return;
-  const { error } = await sb.from('petit_lleure_participants').update({ actiu }).eq('id', id);
-  if(error){ alert(error.message); return; }
-  const ov = document.getElementById('pl-ov'); if(ov) ov.remove();
-  renderJovenesScreen('llista');
+  const [mr, ar] = await Promise.all([sb.from('menores_familia').select('*').eq('id', id).maybeSingle(), sb.from('actuaciones').select('*').eq('menor_id', id).order('fecha', { ascending: false })]);
+  const m = mr.data; if(!m){ alert(mr.error ? mr.error.message : '—'); return; }
+  const acts = sinBorrados((ar && ar.data) || []);
+  try { await nombresEquipoAsegurar(); } catch(e){}
+  const cerrado = m.seguimiento_estado === 'cerrado';
+  const ov = document.createElement('div'); ov.className = 'inact-ov'; ov.id = 'plf-ov'; ov.style.zIndex = '10030'; ov.style.overflowY = 'auto';
+  ov.addEventListener('click', ev => { if(ev.target === ov) ov.remove(); });
+  ov.innerHTML = `<div class="inact-card" style="max-width:620px;width:100%;text-align:left;max-height:calc(100dvh - 32px);overflow-y:auto;margin:auto;">
+    <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;"><div>
+      <h3 style="margin:0;">📂 ${escAttr(m.nombre_completo)}</h3>
+      <div class="subtle" style="margin:2px 0 0;">${plEdatAvui(m) != null ? plEdatAvui(m) + ' ' + (esCA ? 'anys' : 'años') + ' · ' : ''}${m.programa === 'petit_lleure' ? 'Petit Lleure · ' : ''}${escAttr(m.familia_nombre || '')}${m.familia_telefono ? ' · 📞 ' + escAttr(m.familia_telefono) : ''}</div></div>
+      <button class="link-btn" onclick="document.getElementById('plf-ov').remove()">✕</button></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0;">
+      <span style="padding:5px 10px;border-radius:99px;background:${cerrado ? '#eee' : '#E3F4E8'};font-weight:700;font-size:12.5px;">${cerrado ? '🔒 ' + (esCA ? 'Seguiment tancat' : 'Seguimiento cerrado') + (m.seguimiento_cierre_fecha ? ' · ' + fechaCorta(m.seguimiento_cierre_fecha) : '') : '🟢 ' + (esCA ? 'Seguiment obert' : 'Seguimiento abierto')}</span>
+      <span style="padding:5px 10px;border-radius:99px;background:#FFF6DD;font-size:12.5px;">${plConsentHtml(m, true)}</span></div>
+    ${cerrado && m.seguimiento_cierre_nota ? `<p style="background:#f6f6f6;border-radius:10px;padding:8px 10px;font-size:13.5px;">📝 ${escAttr(m.seguimiento_cierre_nota)}</p>` : ''}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+      ${cerrado ? '' : `<button class="sv-btn pri" onclick="plFichaApuntar('${m.id}')">➕ ${esCA ? 'Fitxa d\'atenció / actuació' : 'Ficha de atención / actuación'}</button>`}
+      ${cerrado ? `<button class="sv-btn" onclick="plSeguiment('${m.id}', 'abierto')">↩️ ${esCA ? 'Reobrir el seguiment' : 'Reabrir el seguimiento'}</button>` : `<button class="sv-btn" onclick="plSeguiment('${m.id}', 'cerrado')">🔒 ${esCA ? 'Tancar el seguiment' : 'Cerrar el seguimiento'}</button>`}
+    </div>
+    <h4 style="margin:6px 0;">🗂️ ${esCA ? 'Historial' : 'Historial'} (${acts.length})</h4>
+    ${acts.length ? acts.map(x => `<div style="border-left:3px solid var(--gold,#c9a227);padding:6px 10px;margin:6px 0;background:#fafaf7;border-radius:0 10px 10px 0;">
+      <div style="font-weight:700;font-size:13.5px;">${fechaCorta(x.fecha)} · ${escAttr(x.objetivo || '')}</div>
+      <div style="font-size:13px;">${escAttr(String(x.descripcion || '').replace(/\s·\s(Jove|Joven): .*$/, ''))}</div>
+      <div class="subtle" style="font-size:11.5px;margin:0;">${escAttr(nombreTecnico(x.tecnico_email) || x.tecnico_email || '')}</div></div>`).join('') : `<p class="subtle">${esCA ? 'Encara no hi ha res apuntat.' : 'Aún no hay nada apuntado.'}</p>`}
+  </div>`;
+  document.body.appendChild(ov);
 }
+function plFichaApuntar(id){
+  const esCA = LANG_I === 'ca';
+  const ov = document.createElement('div'); ov.className = 'inact-ov'; ov.id = 'plfa-ov'; ov.style.zIndex = '10045';
+  ov.innerHTML = `<div class="inact-card" style="max-width:480px;width:100%;text-align:left;max-height:calc(100dvh - 32px);overflow-y:auto;margin:auto;">
+    <h3 style="margin:0 0 10px;">➕ ${esCA ? 'Fitxa d\'atenció / actuació' : 'Ficha de atención / actuación'}</h3>
+    <div class="field"><label>${esCA ? 'Què s\'ha fet' : 'Qué se ha hecho'}</label><div class="jus-tipos">${JUS_TIPOS.map(([k, ic, es, ca], i) => `<label class="jus-tipo"><input type="radio" name="plfa-tipo" value="${k}"${i === 0 ? ' checked' : ''}> ${ic} ${esCA ? ca : es}</label>`).join('')}</div></div>
+    <div class="field"><label>${esCA ? 'Data' : 'Fecha'}</label><input type="date" id="plfa-fecha" value="${isoLocal()}" max="${isoLocal()}"></div>
+    <div class="field"><label>${esCA ? 'Què s\'ha treballat, acords, propers passos' : 'Qué se ha trabajado, acuerdos, próximos pasos'}</label><textarea id="plfa-desc" rows="3"></textarea></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;"><button class="sv-btn" onclick="document.getElementById('plfa-ov').remove()">${esCA ? 'Cancel·lar' : 'Cancelar'}</button><button class="sv-btn pri" id="plfa-ok" onclick="plFichaGuardar('${id}')">💾 ${esCA ? 'Desar' : 'Guardar'}</button></div></div>`;
+  document.body.appendChild(ov);
+}
+async function plFichaGuardar(id){
+  const esCA = LANG_I === 'ca';
+  const tipo = (document.querySelector('input[name="plfa-tipo"]:checked') || {}).value || 'seguimiento', T = JUS_TIPOS.find(x => x[0] === tipo) || JUS_TIPOS[0];
+  const { data: m } = await sb.from('menores_familia').select('id, nombre_completo, familiar_usuario_id').eq('id', id).maybeSingle(); if(!m) return;
+  const desc = document.getElementById('plfa-desc').value.trim(), b = document.getElementById('plfa-ok'); b.disabled = true;
+  const { error } = await sb.from('actuaciones').insert({ usuario_id: m.familiar_usuario_id || null, tecnico_email: CURRENT_USER.email, fecha: document.getElementById('plfa-fecha').value || isoLocal(),
+    categoria: 'Jóvenes en acción', objetivo: T[2], descripcion: (desc ? desc + ' · ' : '') + 'Joven: ' + m.nombre_completo, menor_id: m.id });
+  b.disabled = false;
+  if(error){ alert(error.message); return; }
+  document.getElementById('plfa-ov').remove(); const f = document.getElementById('plf-ov'); if(f) f.remove();
+  window.__estCache = null; window.__estDatos = null;
+  try { m3Toast('✅ ' + (esCA ? 'Apuntat' : 'Apuntado')); } catch(e){}
+  plFicha(id);
+}
+async function plSeguiment(id, estado){
+  const esCA = LANG_I === 'ca'; let cambios = { seguimiento_estado: estado };
+  if(estado === 'cerrado'){
+    const nota = prompt(esCA ? 'Tancar el seguiment. Motiu o resum del tancament (opcional):' : 'Cerrar el seguimiento. Motivo o resumen del cierre (opcional):', '');
+    if(nota === null) return;
+    cambios = Object.assign(cambios, { seguimiento_cierre_fecha: isoLocal(), seguimiento_cierre_nota: nota.trim() || null });
+  } else cambios = Object.assign(cambios, { seguimiento_cierre_fecha: null, seguimiento_cierre_nota: null });
+  const { error } = await sb.from('menores_familia').update(cambios).eq('id', id);
+  if(error){ alert(/seguimiento/i.test(error.message || '') ? (esCA ? 'Cal executar l\'SQL-138 a Supabase.' : 'Hay que ejecutar el SQL-138 en Supabase.') : error.message); return; }
+  const f = document.getElementById('plf-ov'); if(f) f.remove();
+  plFicha(id); if(__jaiTab === 'llista') renderJovenesScreen('llista');
+}
+// QR para que la madre, el padre o el tutor firme el consentimiento en su móvil (Logos Acompanya, ?joves=TOKEN). Caduca en 3 días.
+async function plQr(id){
+  const esCA = LANG_I === 'ca';
+  if(typeof qrcode === 'undefined'){ alert(esCA ? 'No s\'ha pogut carregar el generador de QR. Recarrega la pàgina.' : 'No se ha podido cargar el generador de QR. Recarga la página.'); return; }
+  const m = __plLista.find(x => String(x.id) === String(id)) || (await sb.from('menores_familia').select('*').eq('id', id).maybeSingle()).data || {};
+  const bt = new Uint8Array(24); crypto.getRandomValues(bt); const token = [...bt].map(x => x.toString(16).padStart(2, '0')).join('');
+  const r = await sb.from('joves_firmas').insert({ token, menor_id: String(id), idioma: esCA ? 'ca' : 'es' }).select('id');
+  if(r.error){ alert(/joves_firmas|schema cache|does not exist/i.test(r.error.message || '') ? (esCA ? 'Cal executar l\'SQL-138 a Supabase.' : 'Hay que ejecutar el SQL-138 en Supabase.') : r.error.message); return; }
+  const fid = (Array.isArray(r.data) ? r.data[0] : r.data || {}).id;
+  const url = (typeof acompUrl === 'function' ? acompUrl() : 'https://acompanya.logostgn.cat').replace(/[?#].*$/, '').replace(/\/?$/, '/') + '?joves=' + token;
+  const tel = String(m.familia_telefono || '').replace(/\D/g, ''), txt = (esCA ? `Hola! Des de Joves en Acció (Logos) us demanem que signeu el consentiment de ${String(m.nombre_completo || '').split(' ')[0]} en aquest enllaç: ` : `¡Hola! Desde Joves en Acció (Logos) os pedimos que firméis el consentimiento de ${String(m.nombre_completo || '').split(' ')[0]} en este enlace: `) + url;
+  let ov = document.getElementById('plqr-ov'); if(ov) ov.remove();
+  ov = document.createElement('div'); ov.id = 'plqr-ov'; ov.className = 'ap-qr-ov'; ov.style.zIndex = '10050';
+  ov.innerHTML = `<div class="ap-qr-card"><button type="button" class="link-btn ap-qr-x" onclick="plQrCerrar()">✕</button>
+    <h3>📱 ${esCA ? 'Consentiment' : 'Consentimiento'} · ${escAttr(m.nombre_completo || '')}</h3>
+    <p class="subtle" style="margin:0 0 10px;">${esCA ? 'La mare, el pare o el tutor obre la càmera del mòbil i apunta al QR. Llegirà el consentiment i signarà amb el dit. No cal compte.' : 'La madre, el padre o el tutor abre la cámara del móvil y apunta al QR. Leerá el consentimiento y firmará con el dedo. No necesita cuenta.'}</p>
+    <div class="ap-qr-img">${qrSvgDe(url, 7)}</div>
+    <p class="ap-qr-url">${escAttr(url.replace(/^https:\/\//, ''))}</p>
+    <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:6px 0;">
+      ${tel ? `<a class="sv-btn pri" target="_blank" rel="noopener" href="https://wa.me/${tel.length === 9 ? '34' + tel : tel}?text=${encodeURIComponent(txt)}">💬 ${esCA ? 'Enviar per WhatsApp' : 'Enviar por WhatsApp'}</a>` : ''}
+      <button class="sv-btn" onclick="navigator.clipboard && navigator.clipboard.writeText('${url}').then(() => { try { m3Toast('📋 ${esCA ? 'Enllaç copiat' : 'Enlace copiado'}'); } catch(e){} })">📋 ${esCA ? 'Copiar l\'enllaç' : 'Copiar el enlace'}</button></div>
+    <div class="ap-qr-est" id="plqr-est">⏳ ${esCA ? 'Esperant la signatura…' : 'Esperando la firma…'}</div>
+    <p class="subtle" style="font-size:12px;margin:8px 0 0;">${esCA ? 'El QR serveix una sola vegada i caduca en 3 dies.' : 'El QR sirve una sola vez y caduca en 3 días.'}</p></div>`;
+  document.body.appendChild(ov);
+  const fin = Date.now() + 30 * 60000;
+  window.__plQr = { id: fid, timer: setInterval(async () => {
+    const q = window.__plQr; if(!q) return;
+    if(Date.now() > fin){ clearInterval(q.timer); return; }
+    const { data } = await sb.from('joves_firmas').select('estado').eq('id', q.id).maybeSingle();
+    if(data && data.estado === 'firmada'){
+      clearInterval(q.timer); window.__plQr = null;
+      const e = document.getElementById('plqr-est'); if(e) e.innerHTML = '✅ ' + (esCA ? 'Signat! Ja consta com a consentiment digital.' : '¡Firmado! Ya consta como consentimiento digital.');
+      setTimeout(() => { plQrCerrar(); if(__jaiTab === 'llista') renderJovenesScreen('llista'); }, 1800);
+    }
+  }, 3000) };
+}
+function plQrCerrar(){ const q = window.__plQr; if(q){ clearInterval(q.timer); window.__plQr = null; } const ov = document.getElementById('plqr-ov'); if(ov) ov.remove(); }
 function plWord(){
   const esCA = LANG_I === 'ca', l = plFiltrats(), e = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const fr = (__plF.min !== '' || __plF.max !== '') ? `${esCA ? 'Edat' : 'Edad'}: ${__plF.min === '' ? '…' : __plF.min}–${__plF.max === '' ? '…' : __plF.max} ${esCA ? 'anys' : 'años'}` : (esCA ? 'Totes les edats' : 'Todas las edades');
+  const cons = m => m.consentimiento_tipo === 'digital' ? (esCA ? 'Digital' : 'Digital') : m.consentimiento_tipo === 'paper' ? (esCA ? 'En paper' : 'En papel') : (esCA ? 'Pendent' : 'Pendiente');
   const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>Petit Lleure</title>
     <style>body{font-family:Calibri,Arial,sans-serif;font-size:11pt}h1{font-size:16pt;color:#1E3F66;margin:0}p{margin:4pt 0}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:4pt 6pt;text-align:left}th{background:#E8EEF6}</style></head><body>
     <h1>Joves en Acció · ${esCA ? 'Participants del Petit Lleure' : 'Participantes del Petit Lleure'}</h1>
     <p>${e(fr)}${__plF.q ? ' · ' + e(__plF.q) : ''} · ${l.length} ${esCA ? 'participants' : 'participantes'} · ${new Date().toLocaleDateString(esCA ? 'ca-ES' : 'es-ES')}</p>
     <p style="font-size:9pt;color:#666">${esCA ? 'Document confidencial: dades de menors. No compartir fora de l\'equip.' : 'Documento confidencial: datos de menores. No compartir fuera del equipo.'}</p>
     <table><tr><th>#</th><th>${esCA ? 'Nom' : 'Nombre'}</th><th>${esCA ? 'Edat' : 'Edad'}</th><th>Tutor/a</th><th>${esCA ? 'Telèfon' : 'Teléfono'}</th><th>${esCA ? 'Consentiment' : 'Consentimiento'}</th></tr>
-    ${l.map((p, i) => `<tr><td>${i + 1}</td><td>${e(p.nom)}</td><td>${e(plEdatAvui(p) ?? '')}</td><td>${e(p.tutor)}</td><td>${e(p.telefon)}</td><td>${p.consentiment ? (esCA ? 'Sí' : 'Sí') : (esCA ? 'Pendent' : 'Pendiente')}</td></tr>`).join('')}</table></body></html>`;
+    ${l.map((m, i) => `<tr><td>${i + 1}</td><td>${e(m.nombre_completo)}</td><td>${e(plEdatAvui(m) ?? '')}</td><td>${e(m.familia_nombre)}</td><td>${e(m.familia_telefono)}</td><td>${cons(m)}</td></tr>`).join('')}</table></body></html>`;
   const blob = new Blob(['﻿', html], { type: 'application/msword' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
   a.download = `Petit-Lleure-participants${__plF.min !== '' || __plF.max !== '' ? '-' + (__plF.min || '0') + '-' + (__plF.max || 'mes') : ''}.doc`;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+
+// v334 · Mensajes con las familias de Joves en Acció (Logos Acompanya ↔ Intranet) · SQL-139
+let __jxSel = null;
+async function renderJovenesXat(cont){
+  const esCA = LANG_I === 'ca';
+  const [ch, jc] = await Promise.all([sb.from('joves_chat').select('*').order('creado_en', { ascending: true }).limit(2000), sb.from('joves_consentimientos').select('usuario_id, nombre, telefono, parentesco, firmado_en')]);
+  if(ch.error){ cont.innerHTML = jaiTabsHtml() + `<div class="panel-card" style="background:var(--alert-soft);border-color:var(--alert);"><strong>⚠️ ${esCA ? 'Cal executar l\'SQL-139 a Supabase' : 'Hay que ejecutar el SQL-139 en Supabase'}</strong><br><span class="subtle">${escAttr(ch.error.message || '')}</span></div>`; return; }
+  const msgs = ch.data || [], cons = (jc && jc.data) || [], fams = {};
+  cons.forEach(c => { fams[c.usuario_id] = { id: c.usuario_id, nombre: c.nombre, tel: c.telefono, msgs: [], cons: c }; });
+  msgs.forEach(m => { (fams[m.familiar_usuario_id] = fams[m.familiar_usuario_id] || { id: m.familiar_usuario_id, nombre: '', msgs: [] }).msgs.push(m); });
+  const sinNom = Object.values(fams).filter(f => !f.nombre).map(f => f.id);
+  if(sinNom.length){ const { data } = await sb.from('perfiles').select('id, nombre_completo, telefono').in('id', sinNom); (data || []).forEach(p => { fams[p.id].nombre = p.nombre_completo; fams[p.id].tel = fams[p.id].tel || p.telefono; }); }
+  const lista = Object.values(fams).map(f => Object.assign(f, { nuevos: f.msgs.filter(m => m.autor === 'familia' && !m.leido_en).length, ult: f.msgs.length ? f.msgs[f.msgs.length - 1].creado_en : (f.cons ? f.cons.firmado_en : '') }))
+    .sort((x, y) => (y.nuevos - x.nuevos) || String(y.ult).localeCompare(String(x.ult)));
+  if(!__jxSel && lista.length) __jxSel = lista[0].id;
+  const sel = fams[__jxSel];
+  const hora = t => new Date(t).toLocaleString(esCA ? 'ca-ES' : 'es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  cont.innerHTML = jaiTabsHtml() + `<div class="panel-card"><h3 style="margin:0 0 4px;">💬 ${esCA ? 'Missatges amb les famílies' : 'Mensajes con las familias'}</h3>
+    <p class="subtle" style="margin:0 0 12px;">${esCA ? 'Les famílies escriuen des de Logos Acompanya (Famílies). Aquí surten també les que han signat el consentiment de Joves, encara que no hagin escrit.' : 'Las familias escriben desde Logos Acompanya (Familias). Aquí salen también las que han firmado el consentimiento de Joves, aunque no hayan escrito.'}</p>
+    ${lista.length ? `<div style="display:grid;grid-template-columns:minmax(200px,280px) 1fr;gap:14px;" class="jx-grid">
+      <div style="border-right:1px solid var(--line,#eee);max-height:60vh;overflow-y:auto;">${lista.map(f => `<button type="button" onclick="__jxSel='${f.id}';renderJovenesScreen('xat')" style="display:block;width:100%;text-align:left;border:0;border-radius:10px;padding:9px 10px;margin:0 0 4px;cursor:pointer;background:${f.id === __jxSel ? '#EEF3FC' : 'transparent'};">
+        <div style="font-weight:700;">${escAttr(f.nombre || '—')}${f.nuevos ? ` <span style="background:#c0392b;color:#fff;border-radius:99px;padding:1px 7px;font-size:11.5px;">${f.nuevos}</span>` : ''}</div>
+        <div class="subtle" style="font-size:11.5px;margin:0;">${f.msgs.length ? escAttr(String(f.msgs[f.msgs.length - 1].texto).slice(0, 44)) : (esCA ? '✍️ Consentiment signat' : '✍️ Consentimiento firmado')}</div></button>`).join('')}</div>
+      <div>${sel ? `<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:8px;"><strong>${escAttr(sel.nombre || '—')}</strong>${sel.tel ? `<a href="tel:${escAttr(String(sel.tel).replace(/\s/g, ''))}" class="subtle">📞 ${escAttr(sel.tel)}</a>` : ''}</div>
+        <div id="jx-lista" style="max-height:48vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px;background:#fafaf7;border-radius:12px;padding:10px;">${sel.msgs.length ? sel.msgs.map(m => `<div style="align-self:${m.autor === 'equipo' ? 'flex-end' : 'flex-start'};max-width:80%;background:${m.autor === 'equipo' ? '#DCF2E3' : '#fff'};border:1px solid #eee;border-radius:14px;padding:8px 12px;">
+          <div style="font-size:11px;color:#666;">${m.autor === 'equipo' ? escAttr((nombreTecnico(m.autor_email) || m.autor_email || '').split(' ')[0]) : escAttr((sel.nombre || '').split(' ')[0])} · ${hora(m.creado_en)}${m.autor === 'equipo' && m.leido_en ? ' · ✓✓' : ''}</div>
+          <div style="white-space:pre-wrap;font-size:14px;">${escAttr(m.texto)}</div></div>`).join('') : `<p class="subtle" style="margin:0;">${esCA ? 'Encara no hi ha missatges. Pots escriure el primer.' : 'Aún no hay mensajes. Puedes escribir el primero.'}</p>`}</div>
+        <div style="display:flex;gap:8px;margin-top:10px;"><textarea id="jx-txt" rows="2" maxlength="2000" style="flex:1;" placeholder="${esCA ? 'Resposta per a la família…' : 'Respuesta para la familia…'}"></textarea><button class="sv-btn pri" id="jx-ok" onclick="jovesXatEnviar('${sel.id}')">➤ ${esCA ? 'Enviar' : 'Enviar'}</button></div>` : ''}</div></div>`
+    : `<div class="placeholder">${esCA ? 'Encara no hi ha cap família amb missatges o consentiment de Joves.' : 'Aún no hay ninguna familia con mensajes o consentimiento de Joves.'}</div>`}</div>`;
+  const l = document.getElementById('jx-lista'); if(l) l.scrollTop = l.scrollHeight;
+  if(sel){ const nuevos = sel.msgs.filter(m => m.autor === 'familia' && !m.leido_en).map(m => m.id); if(nuevos.length) sb.from('joves_chat').update({ leido_en: new Date().toISOString() }).in('id', nuevos).then(() => {}, () => {}); }
+}
+async function jovesXatEnviar(famId){
+  const t = document.getElementById('jx-txt'), txt = (t.value || '').trim(); if(!txt) return;
+  const b = document.getElementById('jx-ok'); b.disabled = true;
+  const { error } = await sb.from('joves_chat').insert({ familiar_usuario_id: famId, autor: 'equipo', autor_email: String(CURRENT_USER.email || '').toLowerCase(), texto: txt });
+  b.disabled = false;
+  if(error){ alert(error.message); return; }
+  renderJovenesScreen('xat');
 }
 
 async function renderJovenesScreen(tab){
@@ -3280,6 +3429,7 @@ async function renderJovenesScreen(tab){
   if(__jaiTab === 'usuarios') await renderJovenesUsuarios(cont);
   else if(__jaiTab === 'menores') await renderJovenesMenores(cont);
   else if(__jaiTab === 'llista') await renderJovenesLlista(cont);
+  else if(__jaiTab === 'xat') await renderJovenesXat(cont);
   else if(__jaiTab === 'salida') await renderJovenesSalida(cont);
   else if(__jaiTab === 'impacto') await renderJovenesImpacto(cont);
   else await renderJovenesActividades(cont);
@@ -11156,6 +11306,7 @@ async function crearProyecto(){
   renderProyectosScreen();
 }
 
+// v334 · Petit Lleure dentro de la lista de jóvenes (Mis usuarios, búsqueda, ficha y seguimiento hasta el cierre, consentimiento papel/QR) · SQL-138.
 // v333 · Añadir persona al equipo: si el correo ya existía (desactivado), se ofrece reactivarlo.
 // v332 · Joves en acció: pestaña «Llista Petit Lleure» (SQL-137).
 // v331 · foto del proyecto para la web: se sube desde el ordenador (SQL-135).
