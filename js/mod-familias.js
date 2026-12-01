@@ -1665,7 +1665,7 @@ async function renderFamiliasLogos(filtro){
   const puedeJ = !!(IS_ADMIN || IS_JOVENES || misJ), puedeR = !!(window.__raicesMiembro || IS_ADMIN);
   const vacio = Promise.resolve({ data: [] });
   const [men, ra, evals] = await Promise.all([
-    puedeJ ? sb.from('menores_familia').select('id, familiar_usuario_id, fecha_nacimiento') : vacio,
+    puedeJ ? sb.from('menores_familia').select('*') : vacio,
     puedeR ? sb.from('raices_familias').select('id, codigo, adultos, menores, estado').neq('estado', 'anulada').then(r => r, () => ({ data: [] })) : vacio,
     puedeJ ? evCargar('jovenes').catch(() => ({})) : Promise.resolve({})
   ]);
@@ -1674,6 +1674,14 @@ async function renderFamiliasLogos(filtro){
   const ids = Object.keys(porF); let per = {};
   if(ids.length){ const { data } = await sb.from('perfiles').select('id, nombre_completo, telefono').in('id', ids); (data || []).forEach(p => { per[p.id] = p; }); }
   let lista = ids.map(fid => ({ key: 'j:' + fid, clave: 'jovenes:' + fid, nombre: (per[fid] || {}).nombre_completo || acL('sin nombre', 'sense nom'), tel: (per[fid] || {}).telefono || '', jov: fid, nMen: porF[fid].length, ra: null, ev: (evals || {})['jovenes:' + fid] }));
+  // v334 · Familias de Joves sin cuenta en Acompanya (p. ej. Petit Lleure): se agrupan por teléfono o por el nombre del tutor
+  const libres = {};
+  ((men && men.data) || []).filter(m => !m.familiar_usuario_id && (m.familia_nombre || m.familia_telefono)).forEach(m => {
+    const k = famTel(m.familia_telefono) || normTxt(m.familia_nombre || '') || String(m.id);
+    (libres[k] = libres[k] || { key: 'jl:' + k, clave: 'jovenesl:' + k, nombre: m.familia_nombre || acL('sin nombre', 'sense nom'), tel: m.familia_telefono || '', jov: null, jovLibre: true, nMen: 0, ra: null, pl: false }).nMen++;
+    if(m.programa === 'petit_lleure') libres[k].pl = true;
+  });
+  lista = lista.concat(Object.values(libres));
   ((ra && ra.data) || []).forEach(f => {
     const a = (f.adultos || [])[0] || {}, tel = (f.adultos || []).map(x => famTel(x && x.telefono)).filter(Boolean);
     const igual = tel.length && lista.find(x => x.jov && tel.includes(famTel(x.tel)));
@@ -1682,17 +1690,17 @@ async function renderFamiliasLogos(filtro){
     else lista.push({ key: 'r:' + f.id, clave: 'raices:' + f.id, nombre: raNombre(a) || f.codigo, tel: a.telefono || '', jov: null, nMen, ra: f });
   });
   // solo las familias asignadas (la administración, todas). Sin SQL-86: como antes (por equipo).
-  lista = lista.filter(x => famVeo(x.clave, x.jov ? IS_JOVENES : !!window.__raicesMiembro) || (x.ra && x.jov && famVeo('raices:' + x.ra.id, !!window.__raicesMiembro)));
+  lista = lista.filter(x => (x.jovLibre && (IS_ADMIN || IS_JOVENES)) || famVeo(x.clave, x.jov ? IS_JOVENES : !!window.__raicesMiembro) || (x.ra && x.jov && famVeo('raices:' + x.ra.id, !!window.__raicesMiembro)));
   lista.sort((x, y) => x.nombre.localeCompare(y.nombre));
   __famL.lista = lista;
-  const nJ = lista.filter(x => x.jov).length, nR = lista.filter(x => x.ra).length, nAm = lista.filter(x => x.jov && x.ra).length;
+  const nJ = lista.filter(x => x.jov || x.jovLibre).length, nR = lista.filter(x => x.ra).length, nAm = lista.filter(x => x.jov && x.ra).length;
   const tab = (k, t, n) => `<button class="imp-tab${__famL.filtro === k ? ' on' : ''}" onclick="__famL.filtro='${k}';famPintar()">${t} <b>${n}</b></button>`;
   cont.innerHTML = `<div class="fam-hero"><div><div class="ra-sup">👨‍👩‍👧 ${acL('Familias de Logos', 'Famílies de Logos')}</div><h2>${acL('Todas las familias en un solo sitio', 'Totes les famílies en un sol lloc')}</h2>
       <p>${acL('Las de Jóvenes en acción y las de los demás programas. Contacto por teléfono, WhatsApp o Logos Acompanya, evaluación de impacto y ficha.', 'Les de Joves en acció i les dels altres programes. Contacte per telèfon, WhatsApp o Logos Acompanya, avaluació d\'impacte i fitxa.')}</p></div>
       <div class="ev-imp-kpis"><span><b>${lista.length}</b>${acL('familias', 'famílies')}</span>${puedeJ ? `<span><b>${nJ}</b>Jóvenes en acción</span>` : ''}${puedeR ? `<span><b>${nR}</b>Raíces</span>` : ''}${puedeJ && puedeR ? `<span><b>${nAm}</b>${acL('en los dos', 'als dos')}</span>` : ''}</div></div>
     <div class="fam-barra"><div class="imp-tabs" style="margin:0;">${tab('todas', acL('Todas', 'Totes'), lista.length)}${puedeJ ? tab('jovenes', '🌱 Jóvenes en acción', nJ) : ''}${puedeR ? tab('raices', '🌳 Raíces', nR) : ''}</div>
       <input type="search" placeholder="🔎 ${acL('Buscar familia…', 'Cercar família…')}" value="${escAttr(__famL.q)}" oninput="__famL.q=this.value;famPintar()">
-      ${puedeJ ? `<button class="m4-btn" onclick="showScreen('jovenes');renderJovenesScreen('impacto')">📈 ${acL('Impacto', 'Impacte')}</button><button class="m4-btn" onclick="jmAbrir({audiencia:'todas'})">📲 ${acL('Escribir a todas', 'Escriure a totes')}</button>` : ''}
+      ${puedeJ ? `<button class="m4-btn m4-btn-pri" onclick="showScreen('jovenes');renderJovenesScreen('usuarios')">🌱 ${acL('Abrir Jóvenes en acción', 'Obrir Joves en acció')}</button><button class="m4-btn" onclick="showScreen('jovenes');renderJovenesScreen('impacto')">📈 ${acL('Impacto', 'Impacte')}</button><button class="m4-btn" onclick="jmAbrir({audiencia:'todas'})">📲 ${acL('Escribir a todas', 'Escriure a totes')}</button>` : ''}
       ${puedeR ? `<button class="m4-btn" onclick="showScreen('raices');renderRaices('familias')">🌳 ${acL('Abrir Raíces', 'Obrir Raíces')}</button>` : ''}
       ${IS_ADMIN ? (__famL.modoSel ? `<button class="m4-btn m4-btn-pri" onclick="famAsignarAbrir([...__famL.sel])">👥 ${acL('Asignar las marcadas', 'Assignar les marcades')} (<span id="fam-sel-n">${__famL.sel.size}</span>)</button><button class="link-btn" onclick="__famL.modoSel=false;__famL.sel=new Set();renderFamiliasLogos()">${acL('Cancelar', 'Cancel·lar')}</button>` : `<button class="m4-btn" onclick="__famL.modoSel=true;renderFamiliasLogos()">☑ ${acL('Asignar varias', 'Assignar-ne diverses')}</button>`) : ''}</div>
     ${IS_ADMIN && !window.__famAsig ? `<div class="info-box info-box-gold" style="margin-bottom:10px;">${acL('Para que cada técnico vea solo sus familias falta ejecutar en Supabase el SQL-86 «familias-asignaciones». Mientras tanto, cada equipo ve todas las de su programa.', 'Perquè cada tècnic vegi només les seves famílies cal executar a Supabase l\'SQL-86 «familias-asignaciones». Mentrestant, cada equip veu totes les del seu programa.')}</div>` : ''}
@@ -1705,16 +1713,17 @@ async function renderFamiliasLogos(filtro){
 function famPintar(){
   const host = document.getElementById('fam-lista'); if(!host) return;
   const q = normTxt(String(__famL.q || '').trim()), f = __famL.filtro;
-  const vis = __famL.lista.filter(x => (f === 'todas' || (f === 'jovenes' && x.jov) || (f === 'raices' && x.ra)) && (!q || normTxt(x.nombre).includes(q)));
+  const vis = __famL.lista.filter(x => (f === 'todas' || (f === 'jovenes' && (x.jov || x.jovLibre)) || (f === 'raices' && x.ra)) && (!q || normTxt(x.nombre).includes(q)));
   host.innerHTML = vis.length ? vis.map(x => {
     const tel = String(x.tel || '').replace(/[^\d+]/g, '');
     return `<div class="fam-card">
       <div class="fam-card-c"><strong>${IS_ADMIN && __famL.modoSel ? `<input type="checkbox" class="fam-sel" ${__famL.sel.has(x.clave) ? 'checked' : ''} onchange="famSelToggle('${x.clave}', this.checked)"> ` : ''}👨‍👩‍👧 ${acL('Familia', 'Família')} ${escAttr(x.nombre)}</strong>
-        <div class="fam-chips">${x.jov ? '<span class="chip good">🌱 Jóvenes en acción</span>' : ''}${x.ra ? `<span class="chip gold">🌳 Raíces · ${escAttr(x.ra.codigo || '')}</span>` : ''}<span class="chip off">${x.nMen} ${x.nMen === 1 ? acL('menor', 'menor') : acL('menores', 'menors')}</span>${tel ? `<span class="chip off">📞 ${escAttr(x.tel)}</span>` : ''}${famAsigChips(x.clave)}</div>
+        <div class="fam-chips">${x.jov || x.jovLibre ? '<span class="chip good">🌱 Jóvenes en acción</span>' : ''}${x.pl ? '<span class="chip gold">Petit Lleure</span>' : ''}${x.jovLibre ? `<span class="chip off">${acL('sin cuenta en Acompanya', 'sense compte a Acompanya')}</span>` : ''}${x.ra ? `<span class="chip gold">🌳 Raíces · ${escAttr(x.ra.codigo || '')}</span>` : ''}<span class="chip off">${x.nMen} ${x.nMen === 1 ? acL('menor', 'menor') : acL('menores', 'menors')}</span>${tel ? `<span class="chip off">📞 ${escAttr(x.tel)}</span>` : ''}${famAsigChips(x.clave)}</div>
         ${x.jov ? `<div class="ev-chips">${evChips(x.ev)}</div>` : ''}</div>
       <div class="fam-acc">
         ${tel ? `<a class="m4-btn" href="tel:${escAttr(tel)}" ${x.jov ? `onclick="jaContacto('${x.jov}','telefono')"` : ''}>📞 ${acL('Llamar', 'Trucar')}</a><a class="m4-btn" style="color:#1E9E52;" href="${chWaLink(x.tel, '')}" target="_blank" rel="noopener" ${x.jov ? `onclick="jaContacto('${x.jov}','whatsapp')"` : ''}>🟢 WhatsApp</a>` : ''}
         ${x.jov ? `<button class="m4-btn" onclick="jmAbrir({familiaId:'${x.jov}',audiencia:'una'})">📲 Acompanya</button><button class="m4-btn m4-btn-pri" onclick="evJovenesAbrir('${x.jov}')">📈 ${acL('Evaluar', 'Avaluar')}</button><button class="m4-btn" onclick="verPersonaStaff('${x.jov}','familias')">👤 ${acL('Ficha', 'Fitxa')}</button>` : ''}
+        ${x.jovLibre ? `<button class="m4-btn m4-btn-pri" onclick="window.__jus=window.__jus||{};window.__jus.q=${escAttr(JSON.stringify(x.nombre))};window.__jus.solo='todos';showScreen('jovenes');renderJovenesScreen('usuarios')">🌱 ${acL('Ver sus jóvenes', 'Veure els seus joves')}</button>` : ''}
         ${x.ra ? `<button class="m4-btn" onclick="showScreen('raices');renderRaices('familia','${x.ra.id}')">🌳 ${acL('Ficha Raíces', 'Fitxa Raíces')}</button>` : ''}
         ${IS_ADMIN ? `<button class="m4-btn" onclick="famAsignarAbrir(['${x.clave}'])">👥 ${acL('Técnicos', 'Tècnics')}</button>` : ''}</div></div>`;
   }).join('') : `<div class="empty-note">${__famL.lista.length ? acL('Ninguna familia con este filtro.', 'Cap família amb aquest filtre.') : (!IS_ADMIN && window.__famAsig) ? acL('La administración todavía no te ha asignado ninguna familia.', 'L\'administració encara no t\'ha assignat cap família.') : acL('Todavía no hay familias. Las familias de Jóvenes en acción aparecen cuando registran a sus hijos/as en Logos Acompanya.', 'Encara no hi ha famílies. Les famílies de Joves en acció apareixen quan registren els seus fills/es a Logos Acompanya.')}</div>`;
