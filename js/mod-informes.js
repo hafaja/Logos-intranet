@@ -5,8 +5,10 @@ async function jusExcel(){
   const yo = String(CURRENT_USER.email || '').toLowerCase(), mios = window.__jus.solo === 'mios';
   const lista = (window.__jusVista || D.todos);
   const sxT = { mujer: 'Chica', hombre: 'Chico', otro: 'Otro' };
-  const cab1 = ['Joven', 'Edad', 'Sexo', 'Familia', 'Teléfono familia', 'Actividades autorizadas', 'Trabajos apuntados', 'Último trabajo', 'Técnicos/as'];
-  const f1 = lista.map(m => { const f = D.fam[m.familiar_usuario_id] || D.fam['libre:' + m.id] || {}, tr = jusTrabajoDe(m); return [m.nombre_completo || '', m.fecha_nacimiento ? Number(jaEdad(m.fecha_nacimiento)) : '', sxT[m.sexo] || 'No consta', f.nombre_completo || '', f.telefono || '', D.nAct[m.id] || 0, tr.length, tr[0] ? tr[0].fecha + ' · ' + (tr[0].objetivo || '') : '', [...new Set(tr.map(a => nombreTecnico(a.tecnico_email) || a.tecnico_email))].join(', ')]; });
+  const cab1 = ['Joven', 'Edad', 'Sexo', 'Familia', 'Teléfono familia', 'Actividades autorizadas', 'Trabajos apuntados', 'Último trabajo', 'Técnicos/as', 'Programa', 'Consentimiento', 'Seguimiento', 'Cierre del seguimiento'];
+  const f1x = lista.map(m => { const f = D.fam[m.familiar_usuario_id] || D.fam['libre:' + m.id] || {}, tr = jusTrabajoDe(m); return [m.nombre_completo || '', (typeof plEdatAvui === 'function' ? (plEdatAvui(m) ?? '') : (m.fecha_nacimiento ? Number(jaEdad(m.fecha_nacimiento)) : '')), sxT[m.sexo] || 'No consta', f.nombre_completo || '', f.telefono || '', D.nAct[m.id] || 0, tr.length, tr[0] ? tr[0].fecha + ' · ' + (tr[0].objetivo || '') : '', [...new Set(tr.map(a => nombreTecnico(a.tecnico_email) || a.tecnico_email))].join(', ')]; });
+  const consT = m => m.consentimiento_tipo === 'digital' ? 'Firmado digital' + (m.consentimiento_fecha ? ' ' + String(m.consentimiento_fecha).slice(0, 10) : '') : m.consentimiento_tipo === 'paper' ? 'En papel' : 'Pendiente';
+  const f1 = f1x.map((r, i) => { const m = lista[i]; return r.concat([m.programa === 'petit_lleure' ? 'Petit Lleure' : (m.programa || 'Jóvenes en acción'), consT(m), m.seguimiento_estado === 'cerrado' ? 'Cerrado' : 'Abierto', m.seguimiento_estado === 'cerrado' ? [m.seguimiento_cierre_fecha || '', m.seguimiento_cierre_nota || ''].filter(Boolean).join(' · ') : '']); });
   const idsF = new Set(lista.map(m => m.familiar_usuario_id).filter(Boolean)), idsM = new Set(lista.map(m => String(m.id)));
   const cab2 = ['Fecha', 'Joven / familia', 'Qué se hizo', 'Explicación', 'Técnico/a'];
   const f2 = D.acts.filter(a => (a.menor_id ? idsM.has(String(a.menor_id)) : idsF.has(a.usuario_id)) && (!mios || String(a.tecnico_email).toLowerCase() === yo)).map(a => [a.fecha, a.menor_id ? ((D.todos.find(m => String(m.id) === String(a.menor_id)) || {}).nombre_completo || '') : ((D.fam[a.usuario_id] || {}).nombre_completo || '') + ' (familia)', a.objetivo || '', a.descripcion || '', nombreTecnico(a.tecnico_email) || a.tecnico_email]);
@@ -18,13 +20,20 @@ async function jusExcel(){
     h.addRow(cab).eachCell(c => { c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1D5E35' } }; c.alignment = { wrapText: true, vertical: 'middle' }; });
     filas.forEach((f, i) => h.addRow(f).eachCell({ includeEmpty: true }, c => { c.border = { bottom: { style: 'thin', color: { argb: 'FFC9D6E6' } } }; if(i % 2) c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF2F8F3' } }; }));
     anchos.forEach((w, i) => { h.getColumn(i + 1).width = w; }); h.autoFilter = { from: { row: 3, column: 1 }, to: { row: 3, column: cab.length } }; return h; };
-  const h1 = hoja('Jóvenes', 'Jóvenes en acción · usuarios', cab1, f1, [30, 7, 10, 28, 15, 12, 12, 34, 28]);
+  const h1 = hoja('Jóvenes', 'Jóvenes en acción · usuarios', cab1, f1, [30, 7, 10, 28, 15, 12, 12, 34, 28, 16, 22, 12, 34]);
   const rT = 4 + f1.length + 1; h1.getCell(rT, 1).value = 'Total jóvenes'; h1.getCell(rT, 2).value = { formula: `COUNTA(A4:A${3 + f1.length})`, result: f1.length };
   h1.getCell(rT, 6).value = { formula: `SUM(F4:F${3 + f1.length})`, result: f1.reduce((t, r) => t + r[5], 0) }; h1.getCell(rT, 7).value = { formula: `SUM(G4:G${3 + f1.length})`, result: f1.reduce((t, r) => t + r[6], 0) };
   h1.getCell(rT + 1, 1).value = 'Chicas'; h1.getCell(rT + 1, 2).value = { formula: `COUNTIF(C4:C${3 + f1.length},"Chica")`, result: f1.filter(r => r[2] === 'Chica').length };
   h1.getCell(rT + 2, 1).value = 'Chicos'; h1.getCell(rT + 2, 2).value = { formula: `COUNTIF(C4:C${3 + f1.length},"Chico")`, result: f1.filter(r => r[2] === 'Chico').length };
   [rT, rT + 1, rT + 2].forEach(r => h1.getRow(r).eachCell(c => { c.font = { bold: true, color: { argb: 'FF1D5E35' } }; }));
   hoja('Trabajo hecho', 'Jóvenes en acción · trabajo hecho', cab2, f2, [12, 30, 30, 60, 24]);
+  // Actividades en grupo: una fila por actividad (misma fecha y mismo nombre), con cuántos niños/as y quién la hizo
+  const grupos = {};
+  D.acts.filter(a => a.menor_id && idsM.has(String(a.menor_id)) && /en grupo|en grup/.test(String(a.descripcion || '')) && (!mios || String(a.tecnico_email).toLowerCase() === yo)).forEach(a => {
+    const k = a.fecha + '|' + (a.objetivo || ''); const g = grupos[k] = grupos[k] || { fecha: a.fecha, act: a.objetivo || '', n: 0, tec: new Set(), nombres: [] };
+    g.n++; g.tec.add(nombreTecnico(a.tecnico_email) || a.tecnico_email || ''); const m = D.todos.find(x => String(x.id) === String(a.menor_id)); if(m) g.nombres.push(m.nombre_completo); });
+  const f3 = Object.values(grupos).sort((x, y) => String(y.fecha).localeCompare(String(x.fecha))).map(g => [g.fecha, g.act, g.n, [...g.tec].join(', '), g.nombres.join(', ')]);
+  if(f3.length) hoja('Actividades en grupo', 'Jóvenes en acción · actividades en grupo', ['Fecha', 'Actividad', 'Niños/as', 'Técnico/a', 'Quiénes'], f3, [12, 40, 10, 24, 80]);
   const buf = await libro.xlsx.writeBuffer();
   expDescargarBlob(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'Jovenes-en-accion-' + (mios ? 'mis-usuarios-' : '') + isoLocal() + '.xlsx');
 }
