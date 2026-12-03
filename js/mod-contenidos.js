@@ -1679,10 +1679,11 @@ function eqVistaTabla(){
       <span style="flex:1"></span>
       <button class="link-btn" onclick="document.getElementById('eq-vista').classList.toggle('eqv-full');document.body.classList.toggle('eqv-abierta')">⛶ ${acL('Pantalla completa', 'Pantalla completa')}</button>
       <button class="link-btn" onclick="eqVistaPintar(true)">🔄 ${acL('Actualizar', 'Actualitzar')}</button>
+      ${eqvPuedeEditar() && st.edit ? `<button class="sv-btn" onclick="eqCambiarDominio()">🌐 ${acL('Cambiar el dominio de todos', 'Canviar el domini de tots')}</button>` : ''}
       ${eqvPuedeEditar() ? `<button class="sv-btn${st.edit ? ' pri' : ''}" onclick="window.__eqv.edit=!window.__eqv.edit;eqVistaTabla()">${st.edit ? '✅ ' + acL('Terminar de editar', 'Acabar d\'editar') : '✏️ ' + acL('Editar teléfonos y correos', 'Editar telèfons i correus')}</button>` : ''}
       <button class="sv-btn pri" onclick="eqVistaExcel()">⬇️ Excel</button>
     </div>
-    ${st.edit && eqvPuedeEditar() ? `<div class="info-box" style="margin:0 0 8px;font-size:12.5px;">✏️ ${acL('Escribe el teléfono o el correo personal y sal de la casilla (o pulsa Intro): se guarda solo. El <strong>correo de la intranet</strong> es el de entrar y no se cambia aquí.', 'Escriu el telèfon o el correu personal i surt de la casella (o prem Intro): es desa sol. El <strong>correu de la intranet</strong> és el d\'entrar i no es canvia aquí.')}</div>` : ''}
+    ${st.edit && eqvPuedeEditar() ? `<div class="info-box" style="margin:0 0 8px;font-size:12.5px;">✏️ ${acL('Escribe el teléfono o el correo personal y sal de la casilla (o pulsa Intro): se guarda solo. El <strong>correo de la intranet</strong> (el de entrar) se cambia con ✏️ a su lado, o el de todos con «Cambiar el dominio de todos».', 'Escriu el telèfon o el correu personal i surt de la casella (o prem Intro): es desa sol. El <strong>correu de la intranet</strong> és el d\'entrar i no es canvia aquí.')}</div>` : ''}
     <p class="subtle" style="font-size:12px;margin:0 0 8px;">${L.length} ${acL('personas', 'persones')} · ${acL('Desliza la tabla a la derecha para ver todas las columnas. Pulsa un nombre para abrir su ficha completa.', 'Llisca la taula a la dreta per veure totes les columnes. Prem un nom per obrir-ne la fitxa completa.')}</p>
     <div class="eqv-w"><table class="sl-t eqv-t"><thead><tr>
       <th>${acL('Nombre y apellidos', 'Nom i cognoms')}</th><th>${acL('Teléfono', 'Telèfon')}</th><th>${acL('Correo de la intranet', 'Correu de la intranet')}</th><th>${acL('Correo personal', 'Correu personal')}</th><th>${acL('Rol', 'Rol')}</th>
@@ -1691,12 +1692,45 @@ function eqVistaTabla(){
       <th class="n">${acL('Nóminas', 'Nòmines')}</th><th class="n">${acL('Documentos', 'Documents')}</th><th class="n">${acL('Formaciones', 'Formacions')}</th><th class="n">${acL('Vacaciones pendientes', 'Vacances pendents')}</th><th>${acL('Contraseña', 'Contrasenya')}</th><th>${acL('Estado', 'Estat')}</th></tr></thead>
     <tbody>${L.map(x => { const s = x.s; return `<tr${s.activo === false ? ' class="eqv-baja"' : ''}>
       <td><button class="link-btn eqv-nom" onclick="eqFichaAbrir('${escAttr(s.email)}')">${escAttr(s.nombre || s.email)}</button></td>
-      ${ED ? `<td><input class="eqv-in" type="tel" inputmode="tel" value="${escAttr(s.telefono || '')}" placeholder="${acL('Teléfono', 'Telèfon')}" onkeydown="if(event.key==='Enter')this.blur()" onchange="eqVistaCampo('${escAttr(s.email)}','telefono',this)"></td>` : `<td>${s.telefono ? `<a href="tel:${escAttr(String(s.telefono).replace(/[^\d+]/g, ''))}">${escAttr(s.telefono)}</a>` : '—'}</td>`}<td>${escAttr(s.email)}</td>${ED ? `<td><input class="eqv-in" type="email" value="${escAttr(s.correo_personal || '')}" placeholder="${acL('correo@personal', 'correu@personal')}" onkeydown="if(event.key==='Enter')this.blur()" onchange="eqVistaCampo('${escAttr(s.email)}','correo_personal',this)"></td>` : `<td>${escAttr(s.correo_personal || '—')}</td>`}<td>${escAttr(x.rol)}</td>
+      ${ED ? `<td><input class="eqv-in" type="tel" inputmode="tel" value="${escAttr(s.telefono || '')}" placeholder="${acL('Teléfono', 'Telèfon')}" onkeydown="if(event.key==='Enter')this.blur()" onchange="eqVistaCampo('${escAttr(s.email)}','telefono',this)"></td>` : `<td>${s.telefono ? `<a href="tel:${escAttr(String(s.telefono).replace(/[^\d+]/g, ''))}">${escAttr(s.telefono)}</a>` : '—'}</td>`}<td>${escAttr(s.email)}${ED ? ` <button class="link-btn" style="font-size:12px;" title="${acL('Cambiar el correo de entrada', 'Canviar el correu d\'entrada')}" onclick="eqCambiarCorreo('${escAttr(s.email)}')">✏️</button>` : ''}</td>${ED ? `<td><input class="eqv-in" type="email" value="${escAttr(s.correo_personal || '')}" placeholder="${acL('correo@personal', 'correu@personal')}" onkeydown="if(event.key==='Enter')this.blur()" onchange="eqVistaCampo('${escAttr(s.email)}','correo_personal',this)"></td>` : `<td>${escAttr(s.correo_personal || '—')}</td>`}<td>${escAttr(x.rol)}</td>
       <td class="c">${si(s.es_admin)}</td><td class="c">${si(s.es_rrhh || s.ambito === 'rrhh')}</td><td class="c">${si(s.es_soporte)}</td><td class="c">${si(s.movil_permitido)}</td><td class="c">${si(typeof atiendeCitas === 'function' ? atiendeCitas(s) : s.acepta_citas)}</td><td>${escAttr(s.sala_fija || '—')}</td>
       <td class="n">${x.contrato ? x.contrato + ' h' : '—'}</td><td class="eqv-hor">${escAttr(x.horario || '—')}</td><td class="n"><strong>${hrFmtMin(x.f.mes)}</strong></td><td class="n">${x.f.diasMes.size}</td><td class="n">${hrFmtMin(x.f.anio)}</td><td>${fh(x.f.ult)}</td><td class="n">${x.f.olv || '—'}</td>
       <td class="n">${x.nom || '—'}</td><td class="n">${x.doc || '—'}</td><td class="n">${x.frm || '—'}</td><td class="n">${x.vac ? `<span class="chip gold">${x.vac}</span>` : '—'}</td>
       <td>${s.clave_cambiada === false ? `<span class="chip gold">${acL('provisional', 'provisional')}</span>` : acL('propia', 'pròpia')}</td><td>${s.activo === false ? `<span class="chip off">${acL('de baja', 'de baixa')}</span>` : `<span class="chip good">${acL('activa', 'activa')}</span>`}</td></tr>`; }).join('')}</tbody></table></div>
     <p class="subtle" style="font-size:11.5px;margin:8px 0 0;">🔒 ${acL('Las contraseñas están cifradas: nadie puede verlas. «Provisional» = aún usa la que le puso la administración.', 'Les contrasenyes estan xifrades: ningú no les pot veure. «Provisional» = encara fa servir la que li va posar l\'administració.')}</p>`;
+}
+
+// v343 · La administración cambia el correo de entrada (SQL-141): cuenta, ficha y todo lo que guarda ese correo. La contraseña no cambia.
+async function eqCambiarCorreo(viejo){
+  const nuevo = prompt(acL(`Nuevo correo de entrada para ${viejo}:\n\n(Seguirá con la misma contraseña. El buzón nuevo tiene que existir para poder recuperar la contraseña.)`, `Nou correu d'entrada per a ${viejo}:\n\n(Seguirà amb la mateixa contrasenya. La bústia nova ha d'existir per poder recuperar la contrasenya.)`), viejo);
+  if(nuevo === null) return;
+  const v = String(nuevo).trim().toLowerCase();
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)){ alert(acL('El correo no parece correcto.', 'El correu no sembla correcte.')); return; }
+  if(v === String(viejo).toLowerCase()) return;
+  if(!confirm(acL(`Cambiar ${viejo} → ${v}?\n\nA partir de ahora tendrá que entrar con ${v}.`, `Canviar ${viejo} → ${v}?\n\nA partir d'ara haurà d'entrar amb ${v}.`))) return;
+  const { data, error } = await sb.rpc('admin_cambiar_correo', { p_viejo: viejo, p_nuevo: v });
+  if(error){ alert(/admin_cambiar_correo|schema cache|does not exist/i.test(error.message || '') ? acL('Falta ejecutar el SQL-141 en Supabase.', 'Cal executar l\'SQL-141 a Supabase.') : error.message); return; }
+  if(!data || !data.ok){ alert((data && data.msg) || acL('No se ha podido cambiar.', 'No s\'ha pogut canviar.')); return; }
+  alert('✅ ' + acL(`Correo cambiado. ${v} ya puede entrar con su contraseña de siempre.`, `Correu canviat. ${v} ja pot entrar amb la contrasenya de sempre.`) + (data.cuenta ? '' : '\n\n' + acL('(Esta persona aún no tenía cuenta: la creará con el correo nuevo.)', '(Aquesta persona encara no tenia compte: el crearà amb el correu nou.)')));
+  window.__staffLista = null;
+  try { await eqVistaPintar(true); } catch(e){}
+}
+async function eqCambiarDominio(){
+  const doms = [...new Set(((window.__eqvDatos && window.__eqvDatos.staff) || window.__staffLista || []).map(s => String(s.email || '').split('@')[1]).filter(Boolean))];
+  const viejo = prompt(acL('¿Qué dominio quieres cambiar? (el que hay ahora)\n\nDominios en el equipo: ', 'Quin domini vols canviar? (el que hi ha ara)\n\nDominis a l\'equip: ') + doms.join(', '), doms.includes('logostgn.cat') ? 'logostgn.cat' : (doms[0] || ''));
+  if(!viejo) return;
+  const nuevo = prompt(acL('Nuevo dominio (sin @), por ejemplo: logos.org', 'Nou domini (sense @), per exemple: logos.org'), '');
+  if(!nuevo) return;
+  const dv = viejo.replace(/^@/, '').trim().toLowerCase(), dn = nuevo.replace(/^@/, '').trim().toLowerCase();
+  const afect = ((window.__eqvDatos && window.__eqvDatos.staff) || window.__staffLista || []).filter(s => String(s.email || '').toLowerCase().endsWith('@' + dv));
+  if(!confirm(acL(`Se cambiará @${dv} → @${dn} para ${afect.length} personas del equipo.\n\nCada una entrará con su nombre@${dn} y la misma contraseña. Los buzones nuevos tienen que existir.\n\n¿Seguir?`, `Es canviarà @${dv} → @${dn} per a ${afect.length} persones de l'equip.\n\nCadascuna entrarà amb el seu nom@${dn} i la mateixa contrasenya. Les bústies noves han d'existir.\n\nSeguir?`))) return;
+  const { data, error } = await sb.rpc('admin_cambiar_dominio', { p_viejo: dv, p_nuevo: dn });
+  if(error){ alert(/admin_cambiar_dominio|schema cache|does not exist/i.test(error.message || '') ? acL('Falta ejecutar el SQL-141 en Supabase.', 'Cal executar l\'SQL-141 a Supabase.') : error.message); return; }
+  if(!data || !data.ok){ alert((data && data.msg) || '—'); return; }
+  const errs = data.errores || [];
+  alert('✅ ' + acL(`Cambiados: ${data.cambiados}.`, `Canviats: ${data.cambiados}.`) + (errs.length ? '\n\n' + acL('No se han podido cambiar:\n', 'No s\'han pogut canviar:\n') + errs.join('\n') : '') + (afect.some(s => String(s.email).toLowerCase() === String(CURRENT_USER.email).toLowerCase()) ? '\n\n' + acL('Tu correo también ha cambiado: la próxima vez entra con el nuevo.', 'El teu correu també ha canviat: la propera vegada entra amb el nou.') : ''));
+  window.__staffLista = null;
+  try { await eqVistaPintar(true); } catch(e){}
 }
 
 // ← 01-intranet.js
