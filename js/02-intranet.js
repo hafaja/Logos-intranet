@@ -249,12 +249,12 @@ function estPersonaDePerfil(p){
   const alta = p.fecha_alta || p.creado_en || null;
   return { origen: 'cuenta', id: p.id, nombre: p.nombre_completo || '', edadHoy: estEdadNum(p.fecha_nacimiento, null, null, null), sexo: histSexo(p.sexo) || '', tramo: estEdad(p.fecha_nacimiento, alta, null),
     nacionalidad: estNacionalidad(p.nacionalidad), nacTxt: p.nacionalidad || '', municipio: estMunicipio(p.municipio), anio: alta ? Number(String(alta).slice(0, 4)) : null, alta: alta ? String(alta).slice(0, 10) : null,
-    telefono: p.telefono || '', email: p.email || '', dni: p.dni_nie || '' };
+    telefono: p.telefono || '', email: p.email || '', dni: p.dni_nie || '', p };
 }
 function estPersonaDeHist(h){
   return { origen: 'papel', id: h.id, histIds: h.histIds || [h.id], nombre: h.nombre_completo || '', edadHoy: estEdadNum(h.fecha_nacimiento, null, h.edad, h.anio_alta || (h.fecha_alta ? String(h.fecha_alta).slice(0, 4) : null)), regs: h.regs || [], sexo: histSexo(h.sexo) || '', tramo: estEdad(h.fecha_nacimiento, h.fecha_alta || (h.anio_alta ? h.anio_alta + '-07-01' : null), h.edad_alta),
     nacionalidad: estNacionalidad(h.nacionalidad), nacTxt: h.nacionalidad || '', municipio: estMunicipio(h.municipio), anio: h.anio_alta || null, alta: h.fecha_alta ? String(h.fecha_alta).slice(0, 10) : null,
-    telefono: h.telefono || '', email: h.email || '', dni: h.dni_nie || h.dni || '' };
+    telefono: h.telefono || '', email: h.email || '', dni: h.dni_nie || h.dni || '', p: h };
 }
 // TODAS las personas atendidas hasta la fecha: con cuenta + histórico (papel) + atendidas sin ficha (solo nombre en la atención).
 // Cada persona cuenta una vez; además se apunta en qué años se la atendió (para «personas atendidas cada año»).
@@ -263,8 +263,11 @@ async function estCargarPersonas(){
   if(window.__estCache && Date.now() - window.__estCache.t < 120000) return window.__estCache.d;
   const cols = 'id, nombre_completo, sexo, nacionalidad, fecha_nacimiento, municipio, creado_en' + (FECHA_ALTA_OK ? ', fecha_alta' : '') + ', dni_nie';
   const [pr, at, ac] = await Promise.all([
-    traerTodoPaginado((a, b) => sb.from('perfiles').select(cols + ', telefono, email').not('nombre_completo', 'is', null).range(a, b))
-      .then(r => r.error ? traerTodoPaginado((a, b) => sb.from('perfiles').select(cols).not('nombre_completo', 'is', null).range(a, b)) : r),   // v346 · teléfono y correo para los listados
+    (() => {   // v348 · también los datos de la ficha completa (para los listados); si falta alguna columna, como antes
+      const extra = (typeof CAMPOS_PERSONA !== 'undefined' ? CAMPOS_PERSONA.map(c => c[0]).filter(k => !['edad', 'nombre_completo', 'sexo', 'nacionalidad', 'fecha_nacimiento', 'municipio', 'fecha_alta', 'dni_nie'].includes(k)) : ['telefono', 'email']).join(', ');
+      const q = c => traerTodoPaginado((a, b) => sb.from('perfiles').select(c).not('nombre_completo', 'is', null).range(a, b));
+      return q(cols + ', ' + extra).then(r => r.error ? q(cols + ', telefono, email') : r).then(r => r.error ? q(cols) : r);
+    })(),
     traerTodoPaginado((a, b) => sb.from('atenciones').select('usuario_id, nombre_referencia, creado_en, creado_por_email, prestaciones, tramites_bretxa, emprendeduria, talleres, derivacion_programas').order('creado_en', { ascending: true }).range(a, b))
       .then(r => r.error ? traerTodoPaginado((a, b) => sb.from('atenciones').select('usuario_id, nombre_referencia, creado_en, creado_por_email').order('creado_en', { ascending: true }).range(a, b)) : r).catch(() => ({ data: [] })),
     traerTodoPaginado((a, b) => sb.from('actuaciones').select('usuario_id, fecha, categoria, proyecto_id, tecnico_email').not('usuario_id', 'is', null).range(a, b))

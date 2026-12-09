@@ -2630,7 +2630,7 @@ const LIS_CAMPOS = [
   ['email', 'Correo', 'Correu', f => f.email],
   ['sexo', 'Sexo', 'Sexe', f => estSexoEt(f.sexo)],
   ['edad', 'Edad', 'Edat', f => f.edadHoy],
-  ['nacionalidad', 'Nacionalidad', 'Nacionalitat', f => f.nacTxt || f.nacionalidad],
+  ['nacionalidad', 'Nacionalidad', 'Nacionalitat', f => f.nacionalidad],
   ['municipio', 'Municipio', 'Municipi', f => f.municipio],
   ['tecnico', 'Técnico/a', 'Tècnic/a', f => (f.tecnicos || []).map(e => nombreTecnico(e) || e).join(', ')],
   ['alta', 'Fecha de alta', 'Data d\'alta', f => f.alta || (f.anio || '')],
@@ -2640,6 +2640,17 @@ const LIS_CAMPOS = [
   ['ult', 'Última vez', 'Última vegada', f => f.ult || ''],
   ['origen', 'Tipo de ficha', 'Tipus de fitxa', f => ({ cuenta: 'Con cuenta', papel: 'Histórico (papel)', sinficha: 'Sin ficha', joven: 'Jóvenes en acción' }[f.origen] || f.origen)]
 ];
+// v348 · Más datos de la ficha completa (mismos campos que «Excel de la ficha»), al final de la lista
+(function(){ try {
+  const ya = ['nombre_completo', 'dni_nie', 'edad', 'sexo', 'nacionalidad', 'telefono', 'email', 'municipio', 'fecha_alta'];
+  CAMPOS_PERSONA.filter(c => !ya.includes(c[0])).forEach(c => { if(!LIS_CAMPOS.some(x => x[0] === 'fx_' + c[0])) LIS_CAMPOS.push(['fx_' + c[0], c[1], c[2], f => { try { return f.p ? c[3](f.p) : ''; } catch(e){ return ''; } }, true]); });
+} catch(e){} })();
+// Valores que existen en un campo (para elegirlos de una lista en vez de escribirlos)
+function lisValores(campo){
+  const m = {}; (window.__estDatos ? window.__estDatos.filas : []).forEach(f => { let v = lisCampo(campo)[3](f); v = v == null ? '' : String(v).trim(); if(!v) return;
+    (campo === 'tecnico' || campo === 'areas' || campo === 'anios' ? v.split(/,\s*/) : [v]).forEach(x => { if(x) m[x] = (m[x] || 0) + 1; }); });
+  const l = Object.entries(m); return l.length && l.length <= 120 ? l.sort((a, b) => b[1] - a[1]) : null;
+}
 const LIS_COLS_DEF = ['nombre', 'sexo', 'edad', 'nacionalidad', 'municipio', 'tecnico', 'alta', 'veces', 'origen'];
 function lisColsVis(){ const A = window.__lisAv; if(!A.cols) A.cols = new Set(LIS_COLS_DEF); const l = LIS_CAMPOS.filter(c => A.cols.has(c[0])); return l.length ? l : LIS_CAMPOS.slice(0, 1); }
 function lisCampo(k){ return LIS_CAMPOS.find(c => c[0] === k) || LIS_CAMPOS[0]; }
@@ -2724,12 +2735,17 @@ function lisAvPanelHtml(lista){
   const fila = (x, i) => `<div style="display:flex;gap:6px;align-items:center;margin:4px 0;flex-wrap:wrap;">
       <select style="width:auto;margin:0;" onchange="window.__lisAv.filtros[${i}].campo=this.value;lisPintar()">${LIS_CAMPOS.map(c => `<option value="${c[0]}"${c[0] === x.campo ? ' selected' : ''}>${escAttr(et(c))}</option>`).join('')}</select>
       <select style="width:auto;margin:0;" onchange="window.__lisAv.filtros[${i}].op=this.value;lisPintar()">${ops.map(o => `<option value="${o[0]}"${o[0] === x.op ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>
-      ${x.op === 'buit' || x.op === 'ple' ? '' : `<input type="search" style="flex:1;min-width:180px;margin:0;" value="${escAttr(x.valor || '')}" placeholder="${x.campo === 'edad' ? acL('Ej.: 18-30; 65', 'Ex.: 18-30; 65') : acL('Ej.: Tarragona; Reus', 'Ex.: Tarragona; Reus')}" onkeydown="if(event.key==='Enter'){window.__lisAv.filtros[${i}].valor=this.value;lisPintar()}" onchange="window.__lisAv.filtros[${i}].valor=this.value;lisPintar()">`}
+      ${x.op === 'buit' || x.op === 'ple' || x.campo === 'edad' || ['nombre', 'dni', 'telefono', 'email'].includes(x.campo) ? '' : (() => { const vs = lisValores(x.campo); return vs ? `<select style="width:auto;max-width:260px;margin:0;" onchange="if(this.value){const F=window.__lisAv.filtros[${i}];const v=String(F.valor||'').trim();F.valor=v?(v+'; '+this.value):this.value;lisPintar();}"><option value="">${acL('▾ Elegir de la lista…', '▾ Triar de la llista…')}</option>${vs.map(([v, n]) => `<option value="${escAttr(v)}">${escAttr(v)} (${n})</option>`).join('')}</select>` : ''; })()}
+${x.op === 'buit' || x.op === 'ple' ? '' : `<input type="search" style="flex:1;min-width:180px;margin:0;" value="${escAttr(x.valor || '')}" placeholder="${x.campo === 'edad' ? acL('Ej.: 18-30; 65', 'Ex.: 18-30; 65') : acL('Ej.: Tarragona; Reus', 'Ex.: Tarragona; Reus')}" onkeydown="if(event.key==='Enter'){window.__lisAv.filtros[${i}].valor=this.value;lisPintar()}" onchange="window.__lisAv.filtros[${i}].valor=this.value;lisPintar()">`}
       <button class="link-btn" title="${acL('Quitar', 'Treure')}" onclick="window.__lisAv.filtros.splice(${i},1);if(!window.__lisAv.filtros.length)window.__lisAv.filtros.push({campo:'nombre',op:'conte',valor:''});lisPintar()">✕</button></div>`;
   const nSel = A.sel.size, nRes = lista.length;
   return `<details class="pide" style="margin-top:10px;"${A.abierto ? ' open' : ''} ontoggle="window.__lisAv.abierto=this.open"><summary>⚙️ ${acL('Filtros avanzados, columnas y selección', 'Filtres avançats, columnes i selecció')}${lisAvActivo() ? ` <span class="chip gold" style="margin-left:6px;">${acL('activos', 'actius')}</span>` : ''}</summary>
     <div style="padding:8px 2px;">
-      <p class="subtle" style="font-size:12px;margin:0 0 6px;">${acL('Combina campos. En un valor puedes escribir alternativas separadas por punto y coma: «Tarragona; Reus». En Edad: «18-30». Se suman a los desplegables de arriba.', 'Combina camps. En un valor pots escriure alternatives separades per punt i coma: «Tarragona; Reus». A Edat: «18-30». S\'afegeixen als desplegables de dalt.')}</p>
+      <ol style="margin:0 0 10px 18px;padding:0;font-size:13px;line-height:1.55;">
+        <li>${acL('<b>Qué buscas:</b> elige el dato (por ejemplo «Nacionalidad») y escoge el valor en «▾ Elegir de la lista». Puedes elegir varios: salen separados por «;».', '<b>Què busques:</b> tria la dada (per exemple «Nacionalitat») i escull el valor a «▾ Triar de la llista». En pots triar diversos: surten separats per «;».')}</li>
+        <li>${acL('<b>Qué columnas quieres</b> en la lista y en el Excel: marca las casillas. Abajo, «Más datos de la ficha completa».', '<b>Quines columnes vols</b> a la llista i a l\'Excel: marca les caselles. A sota, «Més dades de la fitxa completa».')}</li>
+        <li>${acL('<b>Descarga el Excel.</b> Si solo quieres algunas personas, márcalas en la lista y usa «Excel solo de las seleccionadas».', '<b>Descarrega l\'Excel.</b> Si només vols algunes persones, marca-les a la llista i fes servir «Excel només de les seleccionades».')}</li></ol>
+      <p class="subtle" style="font-size:11.5px;margin:0 0 6px;">${acL('Ejemplos: Nacionalidad → Marruecos; Senegal · Edad → 18-30 · Situación laboral «Está vacío» = fichas por completar.', 'Exemples: Nacionalitat → Marruecos; Senegal · Edat → 18-30 · Situació laboral «Està buit» = fitxes per completar.')}</p>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:4px;">
         <label style="font-size:12.5px;">${acL('Combinación', 'Combinació')}</label>
         <select style="width:auto;margin:0;" onchange="window.__lisAv.comb=this.value;lisPintar()"><option value="todos"${A.comb === 'todos' ? ' selected' : ''}>${acL('Cumplir TODOS los filtros', 'Complir TOTS els filtres')}</option><option value="alguno"${A.comb === 'alguno' ? ' selected' : ''}>${acL('Cumplir ALGUNO', 'Complir-ne ALGUN')}</option></select>
@@ -2737,7 +2753,10 @@ function lisAvPanelHtml(lista){
         <button class="link-btn" onclick="window.__lisAv.filtros=[{campo:'nombre',op:'conte',valor:''}];lisPintar()">🧹 ${acL('Limpiar filtros', 'Netejar filtres')}</button></div>
       ${A.filtros.map(fila).join('')}
       <div style="font-weight:700;font-size:13px;margin:12px 0 4px;">${acL('Columnas visibles e incluidas en la exportación', 'Columnes visibles i incloses a l\'exportació')}</div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:2px 10px;">${LIS_CAMPOS.map(c => `<label style="display:flex;gap:6px;align-items:center;font-size:13px;"><input type="checkbox" style="width:auto;margin:0;" ${A.cols.has(c[0]) ? 'checked' : ''} onchange="if(this.checked)window.__lisAv.cols.add('${c[0]}');else window.__lisAv.cols.delete('${c[0]}');lisPintar()"> ${escAttr(et(c))}</label>`).join('')}</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:2px 10px;">${LIS_CAMPOS.filter(c => !c[4]).map(c => `<label style="display:flex;gap:6px;align-items:center;font-size:13px;"><input type="checkbox" style="width:auto;margin:0;" ${A.cols.has(c[0]) ? 'checked' : ''} onchange="if(this.checked)window.__lisAv.cols.add('${c[0]}');else window.__lisAv.cols.delete('${c[0]}');lisPintar()"> ${escAttr(et(c))}</label>`).join('')}</div>
+      <details style="margin-top:6px;"${A.fichaAbierto ? ' open' : ''} ontoggle="window.__lisAv.fichaAbierto=this.open"><summary style="cursor:pointer;font-size:13px;font-weight:600;">➕ ${acL('Más datos de la ficha completa', 'Més dades de la fitxa completa')} (${LIS_CAMPOS.filter(c => c[4]).length})</summary>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:2px 10px;margin-top:6px;">${LIS_CAMPOS.filter(c => c[4]).map(c => `<label style="display:flex;gap:6px;align-items:center;font-size:13px;"><input type="checkbox" style="width:auto;margin:0;" ${A.cols.has(c[0]) ? 'checked' : ''} onchange="if(this.checked)window.__lisAv.cols.add('${c[0]}');else window.__lisAv.cols.delete('${c[0]}');lisPintar()"> ${escAttr(et(c))}</label>`).join('')}</div>
+      <p class="subtle" style="font-size:11.5px;margin:4px 0 0;">${acL('Estos datos solo los tienen las personas con ficha (con cuenta o del histórico).', 'Aquestes dades només les tenen les persones amb fitxa (amb compte o de l\'històric).')}</p></details>
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:12px;">
         <button class="sv-btn" onclick="lisSelResultados('solo')">${acL('Seleccionar solo los resultados', 'Seleccionar només resultats')}</button>
         <button class="sv-btn" onclick="lisSelResultados('anadir')">${acL('Añadir resultados a la selección', 'Afegir resultats a selecció')}</button>
