@@ -270,12 +270,13 @@ async function estCargarPersonas(){
     })(),
     traerTodoPaginado((a, b) => sb.from('atenciones').select('usuario_id, nombre_referencia, creado_en, creado_por_email, prestaciones, tramites_bretxa, emprendeduria, talleres, derivacion_programas').order('creado_en', { ascending: true }).range(a, b))
       .then(r => r.error ? traerTodoPaginado((a, b) => sb.from('atenciones').select('usuario_id, nombre_referencia, creado_en, creado_por_email').order('creado_en', { ascending: true }).range(a, b)) : r).catch(() => ({ data: [] })),
-    traerTodoPaginado((a, b) => sb.from('actuaciones').select('usuario_id, fecha, categoria, proyecto_id, tecnico_email').not('usuario_id', 'is', null).range(a, b))
+    traerTodoPaginado((a, b) => sb.from('actuaciones').select('id, usuario_id, fecha, categoria, proyecto_id, tecnico_email').not('usuario_id', 'is', null).range(a, b))
       .then(r => r.error ? traerTodoPaginado((a, b) => sb.from('actuaciones').select('usuario_id, fecha').not('usuario_id', 'is', null).range(a, b)) : r).catch(() => ({ data: [] }))
   ]);
-  const [trA, pyA] = await Promise.all([
+  const [trA, pyA, apRel] = await Promise.all([
     traerTodoPaginado((a, b) => sb.from('tramites').select('usuario_id').not('usuario_id', 'is', null).range(a, b)).catch(() => ({ data: [] })),
-    sb.from('proyectos').select('id, nombre').then(r => r, () => ({ data: [] }))
+    sb.from('proyectos').select('id, nombre').then(r => r, () => ({ data: [] })),
+    (typeof apTodas === 'function' ? apTodas() : Promise.resolve([])).catch(() => [])   // v350
   ]);
   const perfiles = pr.data || [];
   if(!window.__personasHistUnif) window.__personasHistUnif = histUnificar(perfiles, await histCargarParaLista());
@@ -323,6 +324,7 @@ async function estCargarPersonas(){
     const ar = {}; const pon = (id, set) => { if(!id || !set || !set.size) return; const s0 = ar[id] = ar[id] || new Set(); set.forEach(x => s0.add(x)); };
     (at.data || []).forEach(a => pon(a.usuario_id, estAreasDeAtencion(a)));
     (ac.data || []).forEach(a => { const s1 = estAreasDeTexto(a.categoria); if(a.proyecto_id && nomProy[a.proyecto_id]) estAreasDeTexto(nomProy[a.proyecto_id]).forEach(x => s1.add(x)); if(!s1.size && a.categoria) s1.add(EST_AREA_OTRAS); pon(a.usuario_id, s1); });
+    { const acUid = {}; (ac.data || []).forEach(a => { if(a.id) acUid[a.id] = a.usuario_id; }); (apRel || []).forEach(x => { const u = acUid[x.actuacion_id]; if(u && nomProy[x.proyecto_id]) pon(u, estAreasDeTexto(nomProy[x.proyecto_id])); }); }   // v350
     sinBorrados((trA && trA.data) || []).forEach(t => pon(t.usuario_id, new Set([EST_AREA_TRAMITES])));
     // registros del histórico ya unidos a una cuenta: sus áreas pasan a la cuenta
     try { (await histCargarParaLista()).forEach(h => { if(h.perfil_id) pon(h.perfil_id, estAreasDeTexto([h.servicio, h.proyecto, h.tipo].filter(Boolean).join(' · '))); }); } catch(e){}

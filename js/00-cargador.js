@@ -2,7 +2,7 @@
 // El núcleo arranca solo con lo del día a día. El resto está en js/mod-*.js: se descarga en segundo plano
 // nada más abrir la página y, si alguien pulsa antes un botón de esos apartados, se espera a que llegue.
 (function(){
-  const VER = '328', prom = {}, listos = {};
+  const VER = '350', prom = {}, listos = {};
   window.__modulosListos = m => { listos[m] = true; };
   window.cargarModulo = function(m){
     if(listos[m]) return Promise.resolve();

@@ -11598,7 +11598,7 @@ async function pjCargarDatos(proyectoId){
   const [rP, rPart, rAc, rAs] = await Promise.all([
     sb.from('proyectos').select('*').eq('id', proyectoId).maybeSingle(),
     sb.from('proyecto_participantes').select('*').eq('proyecto_id', proyectoId).then(dedupPart),
-    traerTodoPaginado((a, b) => sb.from('actuaciones').select('*').eq('proyecto_id', proyectoId).order('fecha', { ascending: true }).range(a, b)),
+    apActuacionesDeProyecto(proyectoId, true),
     traerTodoPaginado((a, b) => sb.from('proyecto_asistencias').select('*').eq('proyecto_id', proyectoId).range(a, b))
   ]);
   if(rPart.error) throw rPart.error;
@@ -11963,7 +11963,7 @@ async function verProyecto(proyectoId, opts){
     sb.from('proyecto_participantes').select('*').eq('proyecto_id', proyectoId).then(dedupPart),
     sb.from('proyecto_actividades').select('*').eq('proyecto_id', proyectoId).order('fecha', { ascending:false }),
     sb.from('proyecto_avisos').select('*').eq('proyecto_id', proyectoId).order('creado_en', { ascending:false }),
-    sb.from('actuaciones').select('*').eq('proyecto_id', proyectoId).order('fecha', { ascending:false }),
+    apActuacionesDeProyecto(proyectoId, false),
     sb.from('staff').select('email, nombre').eq('activo', true),
     sb.from('proyecto_asistencias').select('*').eq('proyecto_id', proyectoId),
     sb.from('proyecto_exportaciones').select('*').eq('proyecto_id', proyectoId).order('creado_en', { ascending:false }),
@@ -12393,7 +12393,8 @@ async function proyQuitarFilas(participacionId){
   if(f && f.usuario_id && f.rol === 'beneficiario'){
     // v325 · Antes se pedía la columna «estado», que las actuaciones no tienen: la consulta fallaba en silencio,
     //        no se ofrecía sacar las actuaciones y la lista volvía a añadir a la persona al recargar (v292).
-    const { data: acts, error: eActs } = await sb.from('actuaciones').select('*').eq('proyecto_id', f.proyecto_id).eq('usuario_id', f.usuario_id);
+    const rAP = await apActuacionesDeProyecto(f.proyecto_id, true);
+    const acts = (rAP.data || []).filter(a => a.usuario_id === f.usuario_id), eActs = rAP.error;
     if(eActs) return (esCA ? 'No s\'ha pogut comprovar les actuacions d\'aquesta persona en el projecte: ' : 'No se han podido comprobar las actuaciones de esta persona en el proyecto: ') + eActs.message;
     const vivas = sinBorrados(acts || []);
     if(vivas.length){
@@ -12401,8 +12402,12 @@ async function proyQuitarFilas(participacionId){
         ? `Aquesta persona té ${vivas.length} actuació${vivas.length > 1 ? 'ns' : ''} registrada${vivas.length > 1 ? 'des' : ''} en aquest projecte: per això tornava a sortir a la llista.\n\nVols treure-les també d'aquest projecte? Es queden a l'expedient de la persona i després les pots posar al projecte correcte amb «Corregir».`
         : `Esta persona tiene ${vivas.length} actuaci${vivas.length > 1 ? 'ones' : 'ón'} registrada${vivas.length > 1 ? 's' : ''} en este proyecto: por eso volvía a salir en la lista.\n\n¿Las sacas también de este proyecto? Se quedan en el expediente de la persona y luego puedes ponerlas en el proyecto correcto con «Corregir».`);
       if(!ok) return esCA ? 'No s\'ha tret: mentre tingui actuacions en aquest projecte, continuarà a la llista.' : 'No se ha quitado: mientras tenga actuaciones en este proyecto, seguirá en la lista.';
-      const { data: mov, error: eMov } = await sb.from('actuaciones').update({ proyecto_id: null }).in('id', vivas.map(a => a.id)).select('id');
-      if(eMov || !mov || mov.length < vivas.length) return (esCA ? 'No s\'han pogut treure les actuacions del projecte (permís). Les pot moure qui les va registrar o l\'administració, des de «Corregir».' : 'No se han podido sacar las actuaciones del proyecto (permiso). Puede moverlas quien las registró o la administración, desde «Corregir».') + (eMov ? '\n' + eMov.message : '');
+      // v350 · Se quita el vínculo con ESTE proyecto (en las que lo tenían de principal y en actuacion_proyectos); los demás proyectos se quedan
+      const principales = vivas.filter(a => String(a.proyecto_id || '') === String(f.proyecto_id));
+      let mov = [], eMov = null;
+      if(principales.length){ const r = await sb.from('actuaciones').update({ proyecto_id: null }).in('id', principales.map(a => a.id)).select('id'); mov = r.data || []; eMov = r.error; }
+      if(!eMov && !window.__apFalta){ const r = await sb.from('actuacion_proyectos').delete().eq('proyecto_id', f.proyecto_id).in('actuacion_id', vivas.map(a => a.id)).select('actuacion_id'); if(r.error && !apEsFalta(r.error)) eMov = r.error; else if(!r.error && principales.length < vivas.length && (r.data || []).length < vivas.length - principales.length) eMov = { message: acL('sin permiso para quitar el vínculo', 'sense permís per treure el vincle') }; }
+      if(eMov || mov.length < principales.length) return (esCA ? 'No s\'han pogut treure les actuacions del projecte (permís). Les pot moure qui les va registrar o l\'administració, des de «Corregir».' : 'No se han podido sacar las actuaciones del proyecto (permiso). Puede moverlas quien las registró o la administración, desde «Corregir».') + (eMov ? '\n' + eMov.message : '');
     }
   }
   let q = sb.from('proyecto_participantes').delete();
@@ -14087,7 +14092,7 @@ function contaMayus(t){ return t.charAt(0).toUpperCase() + t.slice(1); }
 
 
 
-const APP_VERSION_INTRANET = '2026-12-11 · v349 (Corregit: avís «Cannot read properties of null (reading \'email\')» quan la sessió es tancava per inactivitat mentre es carregava «El meu espai») · antes: v348 (Llistats: «▾ Triar de la llista» per escollir el valor sense escriure, explicació en 3 passos i «Més dades de la fitxa completa» com a columnes) · antes: v347 (Situació de regularització: «Espanyola · amb DNI» i «Espanyola · DNI pendent»; la nacionalitat torna a «Espanyola») · antes: v346 (Llistats: «Filtres avançats, columnes i selecció» — filtres lliures amb alternatives «;», triar columnes, marcar persones i Excel de la selecció; telèfon, correu i DNI) · antes: v345 (Nacionalitat: «Espanyola · amb DNI» / «Espanyola · DNI pendent») · antes: v344 (Fitxa d\'atenció: fora «Construir un futur») · antes: v343 (Sales: ja no hi ha «Començar ara», només fitxatge; es reserven la Sala 2 (4 places), 6, 7 i 8. Administració: canviar el correu d\'entrada d\'una persona o el domini de tot l\'equip) · antes: v342 (↗ i «Obrir el panell del projecte» obren el projecte mateix, no la llista) · antes: v341 (Fitxa d\'atenció: a «Derivació als programes» només surten els projectes actius, tots amb ↗) · antes: v340 (Fitxa d\'atenció: botó ↗ a cada projecte per obrir-ne el panell) · antes: v339 (Fitxa d\'atenció: els projectes de la Intranet surten sols a «Derivació als programes»; en marcar-ne un, la persona entra al projecte i es pot obrir el panell del projecte) · antes: v338 (Joves: Excel complet — edat també del Petit Lleure, programa, consentiment, seguiment i full «Activitats en grup»; botó Excel a la Llista Petit Lleure) · antes: v337 (Joves: «👥 Activitat en grup» — s\'escriu una vegada, es trien els nens amb cercador i filtres (els meus, Petit Lleure, edat) i es pot afegir una nota personal) · antes: v336 (Famílies: «famílies de Joves en acció» i, a part, el nombre de joves) · antes: v335 (Famílies: les famílies de Joves sense compte, com les del Petit Lleure, ja hi surten i compten; botó «Obrir Joves en acció») · antes: v334 (Joves en acció: el Petit Lleure en «Els meus usuaris», 📂 fitxa amb seguiment fins al tancament, consentiment en paper o signat amb QR, pestanyes «Llista Petit Lleure» i «Missatges famílies»; projectes a les webs amb foto; reactivar un correu que ja existia) · antes: v328 (ficha de actuación: «🎯 Inserción conseguida» laboral o social, con tipo y detalle; cuenta en la web de Logos) · antes: v327 (más rápida al entrar: administración, informes, contenidos y familias se cargan aparte, en segundo plano) · antes: v326 (más rápida: estilos, imágenes y código en archivos aparte que el navegador guarda; misma intranet) · antes: v325 (quitar beneficiario de un proyecto: ya no vuelve a salir; si tiene actuaciones en ese proyecto se ofrece sacarlas, y siguen en su expediente y en sus otros proyectos) · antes: v324 («Editar proyecto»: nombre, descripción y fechas de inicio y cierre con calendario; administración: cerrar salas y fichajes olvidados con hora y nota) · antes: v323 (administración: botón «Editar nombre» en cada proyecto para corregir nombre y descripción) · antes: v322 (quitar beneficiario: si tiene actuaciones en el proyecto, se ofrece sacarlas también; «Corregir» actuación: cambiar el proyecto la mueve de verdad de proyecto) · antes: v321 (quitar beneficiario/persona de un proyecto y borrar proyecto: se comprueba que se ha borrado de verdad, incluidas filas repetidas; si no, dice por qué) · antes: v320 (Administración: teléfonos y correos personales del equipo editables en «Datos de todo el equipo») · antes: v319 (si la sesión ha caducado, el alta presencial y las demás funciones la renuevan solas o piden la contraseña sin perder los datos ni la firma) · antes: v318 (Mi formación: «Clases en directo» con «Entrar a la clase» y «A mi calendario») · antes: v317 (Formación: dos puertas claras, «Mi formación» como alumno/a y «Preparar cursos» como docente) · antes: v316 (Aula Virtual: los estados son botones con número, filtran y explican qué ve la gente) · antes: v315 (Mi formación estilo campus: buscador, filtros, lista/cuadrícula, favoritos y tareas pendientes) · antes: v314 (Nueva cita sencilla: día + «Empieza / Termina»; se ve lo que ya tiene ese día y avisa si coincide) · antes: v313 (Nueva cita: de lunes a viernes a cualquier hora, también fuera del horario o con la hora ocupada; sábado y domingo no) · antes: v311 (Ficha: tocar «✅ Consentimiento firmado» lo enseña y deja descargar el PDF; tocar «🔑 Cuenta en Logos Acompanya» enseña con qué correo entra y ayuda a entrar) · antes: v310 (Ficha: tocar una actuación de la línea de tiempo abre «Corregir») · antes: v309 (Corregir actuación y atención: «Con quién la hizo», otros técnicos/as que participaron) · antes: v308 (Atenciones: «✏️ Cambiar» técnico/a al lado del nombre en cada ficha de atención) · antes: v307 (Corregir técnico/a: en la actuación y en la ficha de atención) · antes: v306 (Corregir la actuación: «Era otra persona» para pasarla a la persona correcta) · antes: v305 (LOGOS 360: el calendario marca también los artículos el día que se publican) · antes: v304 (Personas usuarias: carpetas cerradas al entrar y 25 personas por carpeta con «Ver 25 más») · antes: v303 (Expedientes: Hoy · Esta semana · Este mes · Todo; la lista sale solo cuando se pide) · antes: v302 (alta presencial: al cambiar entre «está aquí» y «no está aquí» los datos escritos pasan solos) · antes: v301 (Informes › «📱 Uso de Logos Acompanya»: cuentas, personas que usan la app, qué hacen y qué apartados abren) · antes: v300 (alta presencial: también pasan a su ficha las citas y atenciones apuntadas cuando aún no tenía cuenta) · antes: v299 (alta presencial: si la persona está en el histórico, el formulario se rellena solo y su ficha nueva sale con TODOS los datos del histórico; se dice qué falta y se abre para completarlo) · antes: v298 (móvil: «Mi jornada» ya no tapa la flecha de volver; «← Volver» en las pantallas que no son un apartado del menú; más rápida en el móvil) · antes: v297 (las solicitudes de vacaciones llegan también por correo a administración y RR. HH., con botón directo a Vacaciones) · antes: v296 (vacaciones: la solicitud llega sola a administración y RR. HH. —mensaje, aviso en Inicio y número visible en el menú—; días cerrados al público) · antes: v295 (Aula Virtual: invitación por correo a las clases en línea con «Añadir a Google Calendar» y archivo .ics, recordatorio el día antes, aviso de cancelación, duración y sala Jitsi gratis) · antes: v294 (revisión general del día a día de los técnicos; «Mis fichajes» se descarga en Excel con las horas por semana comparadas con el horario) · antes: v293 (subvenciones: cifras arriba —presentadas, dinero en juego, donaciones—, calendario único con prioridad, tiempo restante y acción recomendada, franja roja de plazos, donaciones en especie con carta de petición y «Copiar resumen ejecutivo») · antes: v292 (proyectos: Excel completo con todos los datos, actuaciones, asistencia e indicadores, también desde dentro del proyecto; seguimiento y actuaciones unidos; la asistencia se cuenta sola con las actuaciones; fecha de alta en Logos y en el proyecto) · antes: v291 (corregir o quitar una actuación cuando uno se equivoca, sin crear un trámite nuevo) · antes: v290 (unir también las cuentas de baja repetidas —Jana educadora, Ariadna— con sus horarios, y quitarlas del equipo) · antes: v289 («Correos antiguos o repetidos»: solo registros del equipo, nunca personas usuarias; se ve entero sin cortarse) · antes: v288 (conexión más fuerte: reintentos automáticos si falla la red, nada se queda colgado, aviso sin internet) · antes: v287 (Personas usuarias: aviso «X personas no pueden entrar en Logos Acompanya» y envío de contraseña provisional por WhatsApp o SMS) · antes: v286 (Listados: el Excel lleva atenciones, actuaciones e histórico de cada persona y una hoja con el detalle; la lista larga se abre a petición) · antes: v285 (Administración: «Datos de todo el equipo», todos los datos de todas las personas en una sola tabla, con Excel) · antes: v284 (nota: el Excel por categoría está en Personas usuarias → Listados) · antes: v283 (Informes y datos: todo en una página por categorías, a petición, con botón destacado a las estadísticas por categoría) · antes: v282 (Equipo: unir los registros de correos antiguos o repetidos al correo bueno; horas por persona sin duplicados) · antes: v281 (Salas: vista del día más clara y registro completo por semana o por mes, a petición, con Excel) · antes: v280 (Jóvenes en acción: dar de alta jóvenes desde la intranet, uno o en grupo, y apuntar trabajo a un grupo) · antes: v279 (Jóvenes en acción: «Mis usuarios» con el trabajo hecho con cada joven, y los jóvenes suman en Personas usuarias, Estadísticas y Listados) · antes: v278 (menos información a la vista: estadísticas por categoría a petición; menú con los grupos cerrados y uno abierto a la vez; Inicio con lo esencial y «Ver más») · antes: v277 (se quita «Carga de trabajo»; Excel del mes con horas de cada técnico por semanas, a la vista; la administración edita nombre, teléfono y correos del equipo; aviso para nombrar administración suplente) · antes: v276 (peticiones de Luis: Listados por sexo/edad/técnico con Excel; salas por día con gráfico y resumen; plaza fija; dar «Administración» desde Equipo; ficha completa de cada persona del equipo; listado mensual de fichajes con Excel; lo secundario se abre a petición) · antes: v275 (fichaje: un portátil con pantalla táctil y zoom de Windows ya no se toma por móvil; el aviso de bloqueo muestra los datos del aparato para Soporte) · antes: v274 (atención: nuevo trámite dentro de Bretxa Logos «Construir un futur») · antes: v273 (móvil: solo entra quien tenga «📱 Puede entrar desde el móvil» en Equipo, aunque sea administrador; SQL-103) · antes: v272 (Excel por áreas completo: también TODO el detalle de atenciones y actuaciones, registros del histórico y resúmenes por mes, área, técnico/a y servicio, por sexo) · antes: v271 (estadísticas: «Excel por áreas» profesional — una hoja por área con sexo, edad, nacionalidad y municipio, todo con fórmulas que suman sobre la hoja Datos; tabla «Por área» en pantalla) · antes: v270 (ficha de trabajo del histórico: comprueba la letra del DNI/NIE y reintenta sin correo; corregir/justificar/añadir fichajes por la administración; no se ficha desde el móvil; sexo en las altas y en estadísticas/Excel, con «Completar el sexo que falta») · antes: v269 (histórico con consentimiento en papel: «Abrir su ficha de trabajo» sin volver a firmar; el aviso «ya está dada de alta» abre esa ficha y no la del histórico) · antes: v268 (Mi gestión personal → «Mis fichajes»: historial propio por semanas con las horas sumadas solas, comparación con el horario, 12 semanas y descarga) · antes: v267 (subvenciones: fecha prevista con avisos, la IA vigila cada lunes y confirma las fechas, Google Calendar / .ics, plazos en la agenda y lista «Antes de presentar») · antes: v266 (subvenciones: panel de acción tipo Kizuna, búsqueda de convocatorias con IA empezando por el SOC y solicitud redactada por apartados según el formulario oficial) · antes: v265 (alta: el aviso «ya está dada de alta» sale al escribir el DNI o el teléfono, antes de firmar y antes del QR) · antes: v264 (alta de una persona: si ya está dada de alta (cuenta o ficha en papel), aviso claro con «Abrir su ficha» en vez de duplicarla) · antes: v263 (la sesión se cierra tras 1 hora sin usar la intranet, antes 25 min) · antes: v262 (Ariadna y Jana (Jóvenes en acción): «Mi horario» de trabajo propio en el menú, sin la parte de citas) · antes: v261 (LOGOS 360 vuelve a la intranet: centro editorial con IA, «Por revisar», idiomas FR/EN/AR, programación semanal y correo de los lunes; Familias asignadas y evaluación de impacto; con todo lo de la v260: fichar más rápido, calendario, «Mis personas»)';
+const APP_VERSION_INTRANET = '2026-12-11 · v350 (Una actuació pot estar en diversos projectes (SQL-143) i l\'administració ho canvia des de «Corregir»; Filtres avançats més fàcils: triar la dada, etiquetes, edat «de … a …», recompte per filtre i llistats desats) · antes: v349 (Corregit: avís «Cannot read properties of null (reading \'email\')» quan la sessió es tancava per inactivitat mentre es carregava «El meu espai») · antes: v348 (Llistats: «▾ Triar de la llista» per escollir el valor sense escriure, explicació en 3 passos i «Més dades de la fitxa completa» com a columnes) · antes: v347 (Situació de regularització: «Espanyola · amb DNI» i «Espanyola · DNI pendent»; la nacionalitat torna a «Espanyola») · antes: v346 (Llistats: «Filtres avançats, columnes i selecció» — filtres lliures amb alternatives «;», triar columnes, marcar persones i Excel de la selecció; telèfon, correu i DNI) · antes: v345 (Nacionalitat: «Espanyola · amb DNI» / «Espanyola · DNI pendent») · antes: v344 (Fitxa d\'atenció: fora «Construir un futur») · antes: v343 (Sales: ja no hi ha «Començar ara», només fitxatge; es reserven la Sala 2 (4 places), 6, 7 i 8. Administració: canviar el correu d\'entrada d\'una persona o el domini de tot l\'equip) · antes: v342 (↗ i «Obrir el panell del projecte» obren el projecte mateix, no la llista) · antes: v341 (Fitxa d\'atenció: a «Derivació als programes» només surten els projectes actius, tots amb ↗) · antes: v340 (Fitxa d\'atenció: botó ↗ a cada projecte per obrir-ne el panell) · antes: v339 (Fitxa d\'atenció: els projectes de la Intranet surten sols a «Derivació als programes»; en marcar-ne un, la persona entra al projecte i es pot obrir el panell del projecte) · antes: v338 (Joves: Excel complet — edat també del Petit Lleure, programa, consentiment, seguiment i full «Activitats en grup»; botó Excel a la Llista Petit Lleure) · antes: v337 (Joves: «👥 Activitat en grup» — s\'escriu una vegada, es trien els nens amb cercador i filtres (els meus, Petit Lleure, edat) i es pot afegir una nota personal) · antes: v336 (Famílies: «famílies de Joves en acció» i, a part, el nombre de joves) · antes: v335 (Famílies: les famílies de Joves sense compte, com les del Petit Lleure, ja hi surten i compten; botó «Obrir Joves en acció») · antes: v334 (Joves en acció: el Petit Lleure en «Els meus usuaris», 📂 fitxa amb seguiment fins al tancament, consentiment en paper o signat amb QR, pestanyes «Llista Petit Lleure» i «Missatges famílies»; projectes a les webs amb foto; reactivar un correu que ja existia) · antes: v328 (ficha de actuación: «🎯 Inserción conseguida» laboral o social, con tipo y detalle; cuenta en la web de Logos) · antes: v327 (más rápida al entrar: administración, informes, contenidos y familias se cargan aparte, en segundo plano) · antes: v326 (más rápida: estilos, imágenes y código en archivos aparte que el navegador guarda; misma intranet) · antes: v325 (quitar beneficiario de un proyecto: ya no vuelve a salir; si tiene actuaciones en ese proyecto se ofrece sacarlas, y siguen en su expediente y en sus otros proyectos) · antes: v324 («Editar proyecto»: nombre, descripción y fechas de inicio y cierre con calendario; administración: cerrar salas y fichajes olvidados con hora y nota) · antes: v323 (administración: botón «Editar nombre» en cada proyecto para corregir nombre y descripción) · antes: v322 (quitar beneficiario: si tiene actuaciones en el proyecto, se ofrece sacarlas también; «Corregir» actuación: cambiar el proyecto la mueve de verdad de proyecto) · antes: v321 (quitar beneficiario/persona de un proyecto y borrar proyecto: se comprueba que se ha borrado de verdad, incluidas filas repetidas; si no, dice por qué) · antes: v320 (Administración: teléfonos y correos personales del equipo editables en «Datos de todo el equipo») · antes: v319 (si la sesión ha caducado, el alta presencial y las demás funciones la renuevan solas o piden la contraseña sin perder los datos ni la firma) · antes: v318 (Mi formación: «Clases en directo» con «Entrar a la clase» y «A mi calendario») · antes: v317 (Formación: dos puertas claras, «Mi formación» como alumno/a y «Preparar cursos» como docente) · antes: v316 (Aula Virtual: los estados son botones con número, filtran y explican qué ve la gente) · antes: v315 (Mi formación estilo campus: buscador, filtros, lista/cuadrícula, favoritos y tareas pendientes) · antes: v314 (Nueva cita sencilla: día + «Empieza / Termina»; se ve lo que ya tiene ese día y avisa si coincide) · antes: v313 (Nueva cita: de lunes a viernes a cualquier hora, también fuera del horario o con la hora ocupada; sábado y domingo no) · antes: v311 (Ficha: tocar «✅ Consentimiento firmado» lo enseña y deja descargar el PDF; tocar «🔑 Cuenta en Logos Acompanya» enseña con qué correo entra y ayuda a entrar) · antes: v310 (Ficha: tocar una actuación de la línea de tiempo abre «Corregir») · antes: v309 (Corregir actuación y atención: «Con quién la hizo», otros técnicos/as que participaron) · antes: v308 (Atenciones: «✏️ Cambiar» técnico/a al lado del nombre en cada ficha de atención) · antes: v307 (Corregir técnico/a: en la actuación y en la ficha de atención) · antes: v306 (Corregir la actuación: «Era otra persona» para pasarla a la persona correcta) · antes: v305 (LOGOS 360: el calendario marca también los artículos el día que se publican) · antes: v304 (Personas usuarias: carpetas cerradas al entrar y 25 personas por carpeta con «Ver 25 más») · antes: v303 (Expedientes: Hoy · Esta semana · Este mes · Todo; la lista sale solo cuando se pide) · antes: v302 (alta presencial: al cambiar entre «está aquí» y «no está aquí» los datos escritos pasan solos) · antes: v301 (Informes › «📱 Uso de Logos Acompanya»: cuentas, personas que usan la app, qué hacen y qué apartados abren) · antes: v300 (alta presencial: también pasan a su ficha las citas y atenciones apuntadas cuando aún no tenía cuenta) · antes: v299 (alta presencial: si la persona está en el histórico, el formulario se rellena solo y su ficha nueva sale con TODOS los datos del histórico; se dice qué falta y se abre para completarlo) · antes: v298 (móvil: «Mi jornada» ya no tapa la flecha de volver; «← Volver» en las pantallas que no son un apartado del menú; más rápida en el móvil) · antes: v297 (las solicitudes de vacaciones llegan también por correo a administración y RR. HH., con botón directo a Vacaciones) · antes: v296 (vacaciones: la solicitud llega sola a administración y RR. HH. —mensaje, aviso en Inicio y número visible en el menú—; días cerrados al público) · antes: v295 (Aula Virtual: invitación por correo a las clases en línea con «Añadir a Google Calendar» y archivo .ics, recordatorio el día antes, aviso de cancelación, duración y sala Jitsi gratis) · antes: v294 (revisión general del día a día de los técnicos; «Mis fichajes» se descarga en Excel con las horas por semana comparadas con el horario) · antes: v293 (subvenciones: cifras arriba —presentadas, dinero en juego, donaciones—, calendario único con prioridad, tiempo restante y acción recomendada, franja roja de plazos, donaciones en especie con carta de petición y «Copiar resumen ejecutivo») · antes: v292 (proyectos: Excel completo con todos los datos, actuaciones, asistencia e indicadores, también desde dentro del proyecto; seguimiento y actuaciones unidos; la asistencia se cuenta sola con las actuaciones; fecha de alta en Logos y en el proyecto) · antes: v291 (corregir o quitar una actuación cuando uno se equivoca, sin crear un trámite nuevo) · antes: v290 (unir también las cuentas de baja repetidas —Jana educadora, Ariadna— con sus horarios, y quitarlas del equipo) · antes: v289 («Correos antiguos o repetidos»: solo registros del equipo, nunca personas usuarias; se ve entero sin cortarse) · antes: v288 (conexión más fuerte: reintentos automáticos si falla la red, nada se queda colgado, aviso sin internet) · antes: v287 (Personas usuarias: aviso «X personas no pueden entrar en Logos Acompanya» y envío de contraseña provisional por WhatsApp o SMS) · antes: v286 (Listados: el Excel lleva atenciones, actuaciones e histórico de cada persona y una hoja con el detalle; la lista larga se abre a petición) · antes: v285 (Administración: «Datos de todo el equipo», todos los datos de todas las personas en una sola tabla, con Excel) · antes: v284 (nota: el Excel por categoría está en Personas usuarias → Listados) · antes: v283 (Informes y datos: todo en una página por categorías, a petición, con botón destacado a las estadísticas por categoría) · antes: v282 (Equipo: unir los registros de correos antiguos o repetidos al correo bueno; horas por persona sin duplicados) · antes: v281 (Salas: vista del día más clara y registro completo por semana o por mes, a petición, con Excel) · antes: v280 (Jóvenes en acción: dar de alta jóvenes desde la intranet, uno o en grupo, y apuntar trabajo a un grupo) · antes: v279 (Jóvenes en acción: «Mis usuarios» con el trabajo hecho con cada joven, y los jóvenes suman en Personas usuarias, Estadísticas y Listados) · antes: v278 (menos información a la vista: estadísticas por categoría a petición; menú con los grupos cerrados y uno abierto a la vez; Inicio con lo esencial y «Ver más») · antes: v277 (se quita «Carga de trabajo»; Excel del mes con horas de cada técnico por semanas, a la vista; la administración edita nombre, teléfono y correos del equipo; aviso para nombrar administración suplente) · antes: v276 (peticiones de Luis: Listados por sexo/edad/técnico con Excel; salas por día con gráfico y resumen; plaza fija; dar «Administración» desde Equipo; ficha completa de cada persona del equipo; listado mensual de fichajes con Excel; lo secundario se abre a petición) · antes: v275 (fichaje: un portátil con pantalla táctil y zoom de Windows ya no se toma por móvil; el aviso de bloqueo muestra los datos del aparato para Soporte) · antes: v274 (atención: nuevo trámite dentro de Bretxa Logos «Construir un futur») · antes: v273 (móvil: solo entra quien tenga «📱 Puede entrar desde el móvil» en Equipo, aunque sea administrador; SQL-103) · antes: v272 (Excel por áreas completo: también TODO el detalle de atenciones y actuaciones, registros del histórico y resúmenes por mes, área, técnico/a y servicio, por sexo) · antes: v271 (estadísticas: «Excel por áreas» profesional — una hoja por área con sexo, edad, nacionalidad y municipio, todo con fórmulas que suman sobre la hoja Datos; tabla «Por área» en pantalla) · antes: v270 (ficha de trabajo del histórico: comprueba la letra del DNI/NIE y reintenta sin correo; corregir/justificar/añadir fichajes por la administración; no se ficha desde el móvil; sexo en las altas y en estadísticas/Excel, con «Completar el sexo que falta») · antes: v269 (histórico con consentimiento en papel: «Abrir su ficha de trabajo» sin volver a firmar; el aviso «ya está dada de alta» abre esa ficha y no la del histórico) · antes: v268 (Mi gestión personal → «Mis fichajes»: historial propio por semanas con las horas sumadas solas, comparación con el horario, 12 semanas y descarga) · antes: v267 (subvenciones: fecha prevista con avisos, la IA vigila cada lunes y confirma las fechas, Google Calendar / .ics, plazos en la agenda y lista «Antes de presentar») · antes: v266 (subvenciones: panel de acción tipo Kizuna, búsqueda de convocatorias con IA empezando por el SOC y solicitud redactada por apartados según el formulario oficial) · antes: v265 (alta: el aviso «ya está dada de alta» sale al escribir el DNI o el teléfono, antes de firmar y antes del QR) · antes: v264 (alta de una persona: si ya está dada de alta (cuenta o ficha en papel), aviso claro con «Abrir su ficha» en vez de duplicarla) · antes: v263 (la sesión se cierra tras 1 hora sin usar la intranet, antes 25 min) · antes: v262 (Ariadna y Jana (Jóvenes en acción): «Mi horario» de trabajo propio en el menú, sin la parte de citas) · antes: v261 (LOGOS 360 vuelve a la intranet: centro editorial con IA, «Por revisar», idiomas FR/EN/AR, programación semanal y correo de los lunes; Familias asignadas y evaluación de impacto; con todo lo de la v260: fichar más rápido, calendario, «Mis personas»)';
 
 
 
@@ -14959,6 +14964,87 @@ function renderTramiteCardExpediente(tr){
   </div>`;
 }
 
+// ---------- v350 · Una actuación puede estar en varios proyectos (tabla actuacion_proyectos, SQL-143) ----------
+// actuaciones.proyecto_id sigue siendo el proyecto principal (el primero marcado); los demás van en actuacion_proyectos.
+// Cada actuación cuenta UNA vez en los totales y sale en cada uno de sus proyectos.
+window.__apFalta = false;
+function apEsFalta(err){ return !!err && /actuacion_proyectos|does not exist|42P01|schema cache|could not find/i.test(String(err.message || '') + ' ' + String(err.code || '')); }
+function apFaltaSql(){ return acL('Para guardar varios proyectos en una actuación hay que ejecutar el SQL-143 en Supabase. De momento se ha guardado solo el primero.', 'Per desar diversos projectes en una actuació cal executar l\'SQL-143 a Supabase. De moment s\'ha desat només el primer.'); }
+function apNomGuardar(l){ (l || []).forEach(p => { if(p && p.id) (window.__apNom = window.__apNom || {})[String(p.id)] = p.nombre; }); }
+async function apListaProyectos(){
+  if(window.__apProyCache) return window.__apProyCache;
+  let r = await sb.from('proyectos').select('id, nombre, estado, fecha_final').order('nombre');
+  if(r.error) r = await sb.from('proyectos').select('id, nombre, estado').order('nombre');
+  window.__apProyCache = r.data || []; apNomGuardar(window.__apProyCache);
+  setTimeout(() => { window.__apProyCache = null; }, 5 * 60000);
+  return window.__apProyCache;
+}
+function apActivo(p){ return !/^(finalizado|anulado|cerrado|borrado)$/i.test(p.estado || '') && !(p.fecha_final && String(p.fecha_final).slice(0, 10) < isoLocal()); }
+// Casillas: los proyectos activos + los que ya estaban marcados (aunque estén cerrados). Con buscador si hay muchos.
+function apCasillasHtml(pref, proyectos, marcados){
+  apNomGuardar(proyectos);
+  const m = new Set((marcados || []).map(String));
+  const l = (proyectos || []).filter(p => apActivo(p) || m.has(String(p.id)));
+  return `<div class="ap-box" id="${pref}-ap">${l.length > 8 ? `<input type="search" class="ap-bus" placeholder="${acL('Buscar proyecto…', 'Cercar projecte…')}" oninput="apFiltrar('${pref}', this.value)">` : ''}
+    <div class="ap-lista">${l.map(p => `<label class="ap-op${m.has(String(p.id)) ? ' on' : ''}"><input type="checkbox" name="${pref}-ap" value="${escAttr(p.id)}"${m.has(String(p.id)) ? ' checked' : ''} onchange="this.parentElement.classList.toggle('on', this.checked);apResumen('${pref}')"> ${escAttr(p.nombre)}</label>`).join('') || `<small class="subtle">${acL('No hay proyectos activos.', 'No hi ha projectes actius.')}</small>`}</div>
+    <div class="ap-res subtle" id="${pref}-ap-res">${m.size ? apResumenTxt(m.size) : acL('Puedes marcar uno o varios.', 'Pots marcar-ne un o diversos.')}</div></div>`;
+}
+function apFiltrar(pref, q){ const n = normTxt(q || ''); document.querySelectorAll(`#${pref}-ap .ap-op`).forEach(lb => { lb.style.display = !n || normTxt(lb.textContent).includes(n) || lb.querySelector('input').checked ? '' : 'none'; }); }
+const apResumenTxt = n => n === 1 ? acL('1 proyecto marcado', '1 projecte marcat') : n + ' ' + acL('proyectos marcados', 'projectes marcats');
+function apResumen(pref){ const n = apValor(pref).length, e = document.getElementById(pref + '-ap-res'); if(e) e.textContent = n ? apResumenTxt(n) : acL('Puedes marcar uno o varios.', 'Pots marcar-ne un o diversos.'); }
+const apValor = pref => Array.from(document.querySelectorAll(`input[name="${pref}-ap"]:checked`)).map(x => String(x.value));
+// { actuacion_id: [proyecto_id…] } para una lista de actuaciones (incluye el principal)
+async function apDeActuaciones(acts){
+  const mapa = {};
+  (acts || []).forEach(a => { if(a && a.id) mapa[a.id] = a.proyecto_id ? [String(a.proyecto_id)] : []; });
+  const ids = Object.keys(mapa); if(!ids.length || window.__apFalta) return mapa;
+  for(let i = 0; i < ids.length; i += 150){
+    let r; try { r = await sb.from('actuacion_proyectos').select('actuacion_id, proyecto_id').in('actuacion_id', ids.slice(i, i + 150)); } catch(e){ break; }
+    if(r.error){ if(apEsFalta(r.error)) window.__apFalta = true; break; }
+    (r.data || []).forEach(x => { const l = mapa[x.actuacion_id] || (mapa[x.actuacion_id] = []); if(!l.includes(String(x.proyecto_id))) l.push(String(x.proyecto_id)); });
+  }
+  return mapa;
+}
+// Todas las relaciones (estadísticas y listados)
+async function apTodas(){
+  if(window.__apFalta) return [];
+  try { const r = await traerTodoPaginado((a, b) => sb.from('actuacion_proyectos').select('actuacion_id, proyecto_id').range(a, b)); if(r.error){ if(apEsFalta(r.error)) window.__apFalta = true; return []; } return r.data || []; } catch(e){ return []; }
+}
+// Deja en actuacion_proyectos exactamente los proyectos marcados. Devuelve '' o un aviso.
+async function apGuardar(actId, ids){
+  ids = [...new Set((ids || []).map(String))];
+  if(!actId) return '';
+  if(window.__apFalta) return ids.length > 1 ? apFaltaSql() : '';
+  const { data: ya, error } = await sb.from('actuacion_proyectos').select('proyecto_id').eq('actuacion_id', actId);
+  if(error){ if(apEsFalta(error)){ window.__apFalta = true; return ids.length > 1 ? apFaltaSql() : ''; } return error.message; }
+  const antes = (ya || []).map(r => String(r.proyecto_id));
+  const quitar = antes.filter(x => !ids.includes(x)), poner = ids.filter(x => !antes.includes(x));
+  if(quitar.length){ const r = await sb.from('actuacion_proyectos').delete().eq('actuacion_id', actId).in('proyecto_id', quitar); if(r.error) return r.error.message; }
+  if(poner.length){ const r = await sb.from('actuacion_proyectos').insert(poner.map(p => ({ actuacion_id: actId, proyecto_id: p, creado_por_email: CURRENT_USER.email }))); if(r.error && !/duplicate|23505/i.test(String(r.error.message || '') + String(r.error.code || ''))) return r.error.message; }
+  return '';
+}
+// La persona entra como beneficiaria en cada proyecto (si no lo era)
+async function apBeneficiaria(uid, ids){
+  if(!uid) return;
+  for(const pid of (ids || [])){ try { if(!(await yaEnProyecto(pid, 'usuario_id', uid, 'beneficiario'))) await sb.from('proyecto_participantes').insert({ proyecto_id: pid, rol: 'beneficiario', usuario_id: uid, anadido_por_email: CURRENT_USER.email }); } catch(e){} }
+}
+// Actuaciones de un proyecto: las que lo tienen de principal + las vinculadas en actuacion_proyectos
+async function apActuacionesDeProyecto(proyectoId, asc){
+  const r = await traerTodoPaginado((a, b) => sb.from('actuaciones').select('*').eq('proyecto_id', proyectoId).order('fecha', { ascending: !!asc }).range(a, b));
+  if(r.error || window.__apFalta) return r;
+  try {
+    const { data: rel, error } = await sb.from('actuacion_proyectos').select('actuacion_id').eq('proyecto_id', proyectoId);
+    if(error){ if(apEsFalta(error)) window.__apFalta = true; return r; }
+    const ya = new Set((r.data || []).map(x => String(x.id)));
+    const faltan = [...new Set((rel || []).map(x => String(x.actuacion_id)))].filter(id => !ya.has(id));
+    let extra = [];
+    for(let i = 0; i < faltan.length; i += 150){ const q = await sb.from('actuaciones').select('*').in('id', faltan.slice(i, i + 150)); if(!q.error) extra = extra.concat(q.data || []); }
+    if(extra.length) r.data = (r.data || []).concat(extra).sort((x, y) => (asc ? 1 : -1) * String(x.fecha || '').localeCompare(String(y.fecha || '')));
+  } catch(e){}
+  return r;
+}
+function apNombres(ac){ return ((ac && ac.__proys) || []).map(id => (window.__apNom || {})[String(id)]).filter(Boolean); }
+
 // ---------- v291 · Corregir o quitar una actuación cuando uno se equivoca ----------
 // Puede hacerlo quien la registró, la administración y Recursos Humanos. Lo que se quita va a la papelera (SQL-115) y se puede recuperar.
 function actPuedeEditar(ac){
@@ -14993,6 +15079,8 @@ async function tecAsegurarLista(){
 async function actEditarAbrir(id){
   const ac = (window.__actPorId || {})[id]; if(!ac) return;
   await tecAsegurarLista();
+  const [apPrs, apMapa] = await Promise.all([apListaProyectos().catch(() => []), apDeActuaciones([ac]).catch(() => ({}))]);
+  ac.__proysIni = (apMapa[ac.id] || []).map(String);
   const t = TI[LANG_I], v = x => escAttr(x == null ? '' : x);
   const cats = [...new Set([].concat(proyectosLogosParaElegir(), FORMACIONES_LOGOS, ['Trámite administrativo', 'Jóvenes en acción'], ac.categoria ? [ac.categoria] : []))];
   const ov = document.createElement('div'); ov.className = 'inact-ov'; ov.id = 'act-ed-ov'; ov.addEventListener('click', e => { if(e.target === ov) ov.remove(); });
@@ -15008,6 +15096,7 @@ async function actEditarAbrir(id){
     <div class="field"><label>👥 ${acL('Con quién la hizo (otros técnicos/as)', 'Amb qui la va fer (altres tècnics/es)')}</label>${tecOtrosHtml('aed', ac.tecnico_email, ac.otros_tecnicos)}</div>
     <div class="field"><label>${t.fechaLbl}</label><input type="date" id="aed-fecha" value="${v(String(ac.fecha || '').slice(0, 10))}"></div>
     <div class="field"><label>${t.proyectoTramiteFormacion}</label><select id="aed-cat"><option value="">—</option>${cats.map(c => `<option value="${v(c)}"${c === ac.categoria ? ' selected' : ''}>${escAttr(c)}</option>`).join('')}</select></div>
+    <div class="field"><label>📁 ${acL('Proyectos de esta actuación · puedes marcar varios', 'Projectes d\'aquesta actuació · en pots marcar diversos')}</label>${apCasillasHtml('aed', apPrs, ac.__proysIni)}</div>
     <div class="field"><label>${t.objetivoLbl}</label><input type="text" id="aed-obj" value="${v(ac.objetivo)}"></div>
     <div class="field"><label>${t.actuacionRealizada}</label><textarea id="aed-desc" rows="3">${escAttr(ac.descripcion || '')}</textarea></div>
     <div class="field"><label>${t.resultadoLbl}</label><select id="aed-res"><option value="">—</option>${[['conseguido', t.conseguido], ['en_tramite', t.enTramite], ['no_conseguido', t.noConseguido]].map(([k, l]) => `<option value="${k}"${ac.resultado === k ? ' selected' : ''}>${escAttr(l)}</option>`).join('')}</select></div>
@@ -15123,6 +15212,13 @@ async function actEditarGuardar(id){
       else if(ac.proyecto_id) cambios.proyecto_id = null;
     } catch(e){}
   }
+  // v350 · Proyectos marcados en las casillas (mandan sobre lo anterior). El principal se mantiene si sigue marcado.
+  const apIni = (ac.__proysIni || []).map(String);
+  let apNuevos = document.getElementById('aed-ap') ? apValor('aed') : apIni.slice();
+  const apTocados = apNuevos.slice().sort().join('|') !== apIni.slice().sort().join('|');
+  if(apTocados) cambios.proyecto_id = apNuevos.includes(String(ac.proyecto_id || '')) ? ac.proyecto_id : (apNuevos[0] || null);
+  else if('proyecto_id' in cambios){ apNuevos = apIni.filter(x => x !== String(ac.proyecto_id || '')); if(cambios.proyecto_id) apNuevos.unshift(String(cambios.proyecto_id)); }
+  const apGuardarYa = apTocados || ('proyecto_id' in cambios);
   const insEd = insValores('aed'); if(insEd) Object.assign(cambios, insEd);   // v328
   const b = document.getElementById('aed-ok'); if(b) b.disabled = true;
   let { data, error } = await sb.from('actuaciones').update(cambios).eq('id', id).select('id');
@@ -15130,6 +15226,7 @@ async function actEditarGuardar(id){
   if(b) b.disabled = false;
   if(error || !(data || []).length){ alert(error ? error.message : acL('No se ha podido guardar: falta ejecutar el SQL-115 en Supabase (permiso para corregir actuaciones).', 'No s\'ha pogut desar: cal executar l\'SQL-115 a Supabase (permís per corregir actuacions).')); return; }
   Object.assign(ac, cambios);
+  if(apGuardarYa){ const av = await apGuardar(id, apNuevos); await apBeneficiaria(ac.usuario_id, window.__apFalta ? apNuevos.slice(0, 1) : apNuevos); ac.__proys = apNuevos; if(av) alert(av); }
   document.getElementById('act-ed-ov').remove();
   try { m3Toast('✅ ' + (cambiaPersona ? acL('Actuación pasada a la persona correcta', 'Actuació passada a la persona correcta') : acL('Actuación corregida', 'Actuació corregida'))); } catch(e){}
   window.__estCache = null; window.__estDatos = null;
@@ -15421,6 +15518,7 @@ async function verPersonaStaffInterno(usuarioId, origen){
   ]);
 
   try { if(!todosProyectosRes.error) proyectosLogosAplicar(todosProyectosRes.data); } catch(e){}   // la lista de proyectos de la ficha, siempre al día
+  try { apNomGuardar(todosProyectosRes.data); const apM = await apDeActuaciones(actuacionesRes.data || []); (actuacionesRes.data || []).forEach(a => { a.__proys = apM[a.id] || []; }); } catch(e){}   // v350 · proyectos de cada actuación
   (staffListRes.data || []).forEach(s => { if(s.nombre) __mapaNombresTecnicos[s.email] = s.nombre; });
 
   if(tramitesRes) tramitesRes.data = sinBorrados(tramitesRes.data);
@@ -15780,13 +15878,9 @@ async function verPersonaStaffInterno(usuarioId, origen){
             <input type="text" id="act-categoria-otro" placeholder="${t.especificarPlaceholder}" style="display:none;margin-top:6px;">
           </div>
           <div class="field">
-            <label>${LANG_I==='ca'?'Vincular a un projecte (opcional)':'Vincular a un proyecto (opcional)'}</label>
-            <select id="act-proyecto" onchange="document.getElementById('act-proyecto-nuevo').style.display = this.value==='__nuevo__' ? 'block' : 'none';">
-              <option value="">—</option>
-              ${(todosProyectosRes.data||[]).map(pr => `<option value="${pr.id}">${pr.nombre}</option>`).join('')}
-              <option value="__nuevo__">➕ ${LANG_I==='ca'?'Projecte nou…':'Proyecto nuevo…'}</option>
-            </select>
-            <input type="text" id="act-proyecto-nuevo" placeholder="${LANG_I==='ca'?'Nom del projecte nou':'Nombre del proyecto nuevo'}" style="display:none;margin-top:6px;">
+            <label>📁 ${acL('Vincular a proyectos (opcional) · puedes marcar varios', 'Vincular a projectes (opcional) · en pots marcar diversos')}</label>
+            <div id="act-proyecto">${apCasillasHtml('act', todosProyectosRes.data || [], [])}</div>
+            <input type="text" id="act-proyecto-nuevo" placeholder="➕ ${acL('¿No está? Escribe aquí el nombre de un proyecto nuevo', 'No hi és? Escriu aquí el nom d\'un projecte nou')}" style="margin-top:6px;">
           </div>
           <div class="field"><label>${t.objetivoLbl}</label><input type="text" id="act-objetivo" placeholder="${t.objetivoPlaceholder}"></div>
           <div class="field"><label>${t.actuacionRealizada}</label><textarea id="act-descripcion" rows="2" placeholder="${t.actuacionPlaceholder}"></textarea></div>
@@ -16439,6 +16533,7 @@ function m4ActuacionesHtml(p, actuaciones, tramites){
       <div class="m4-act-c">
         <div class="m4-act-t"><strong>${escAttr(ac.categoria || L('Actuación', 'Actuació'))}</strong>${r ? `<span class="m4-res ${r[1]}">${r[0]}</span>` : ''}</div>
         ${ac.objetivo ? `<div class="m4-act-o">🎯 ${escAttr(ac.objetivo)}</div>` : ''}
+        ${(() => { const ns = apNombres(ac); return ns.length && !(ns.length === 1 && normTxt(ns[0]) === normTxt(ac.categoria || '')) ? `<div class="m4-act-py">📁 ${escAttr(ns.join(' · '))}</div>` : ''; })()}
         ${ac.descripcion ? `<p>${escAttr(ac.descripcion)}</p>` : ''}
         ${ac.proximo_paso ? `<div class="m4-sig">➡️ <b>${L('Próximo paso', 'Proper pas')}:</b> ${escAttr(ac.proximo_paso)}${ac.fecha_proxima_revision ? ` · ${L('revisar el', 'revisar el')} ${m3Fecha(ac.fecha_proxima_revision)}` : ''}</div>` : ''}
         <small>👤 ${escAttr(nombreTecnico(ac.tecnico_email))}${otrosTecTxt(ac.otros_tecnicos)}${ac.derivado_a ? ' · ↗️ ' + escAttr(ac.derivado_a) : ''}</small>${ed ? `<span class="m4-act-lapiz">✏️ ${L('Corregir', 'Corregir')}</span>` : ''}
@@ -16844,16 +16939,17 @@ async function crearActuacion(){
   const categoriaVal = val('act-categoria');
   const categoriaFinal = categoriaVal === '__otro__' ? (val('act-categoria-otro') || null) : (categoriaVal || null);
 
-  let proyectoIdFinal = val('act-proyecto') || null;
-  if(proyectoIdFinal === '__nuevo__'){
-    const nombreNuevoProyecto = val('act-proyecto-nuevo');
-    if(!nombreNuevoProyecto){ alert(LANG_I==='ca' ? 'Escriu el nom del projecte nou.' : 'Escribe el nombre del proyecto nuevo.'); return; }
+  // v350 · Uno o varios proyectos (casillas) + uno nuevo si se escribe su nombre
+  const proyIds = apValor('act');
+  const nombreNuevoProyecto = (document.getElementById('act-proyecto-nuevo') || {}).value ? val('act-proyecto-nuevo') : '';
+  if(nombreNuevoProyecto){
     const { data: nuevoProyecto, error: errorProyecto } = await sb.from('proyectos')
       .insert({ nombre: nombreNuevoProyecto, creado_por_email: CURRENT_USER.email })
       .select('id').single();
     if(errorProyecto){ alert(errorProyecto.message); return; }
-    proyectoIdFinal = nuevoProyecto.id;
+    proyIds.push(String(nuevoProyecto.id)); window.__apProyCache = null; window.__proyAtCache = null;
   }
+  const proyectoIdFinal = proyIds[0] || null;
 
   const filaAct = {
     usuario_id: window.__usuarioIdVisto,
@@ -16870,23 +16966,22 @@ async function crearActuacion(){
   };
   const otrosAct = otrosTecValor('act'); if(otrosAct.length) filaAct.otros_tecnicos = otrosAct;
   const insAct = insValores('act'); if(insAct && insAct.insercion) Object.assign(filaAct, insAct);   // v328
-  let { error } = await sb.from('actuaciones').insert(filaAct);
-  if(error && /otros_tecnicos/.test(error.message || '')){ delete filaAct.otros_tecnicos; ({ error } = await sb.from('actuaciones').insert(filaAct)); }   // sin el SQL-82
+  let { data: insData, error } = await sb.from('actuaciones').insert(filaAct).select('id');
+  if(error && /otros_tecnicos/.test(error.message || '')){ delete filaAct.otros_tecnicos; ({ data: insData, error } = await sb.from('actuaciones').insert(filaAct).select('id')); }   // sin el SQL-82
   let insPerdida = false;
-  if(error && /insercion/.test(error.message || '')){ delete filaAct.insercion; delete filaAct.insercion_tipo; delete filaAct.insercion_detalle; ({ error } = await sb.from('actuaciones').insert(filaAct)); insPerdida = !error; }   // sin el SQL-133
+  if(error && /insercion/.test(error.message || '')){ delete filaAct.insercion; delete filaAct.insercion_tipo; delete filaAct.insercion_detalle; ({ data: insData, error } = await sb.from('actuaciones').insert(filaAct).select('id')); insPerdida = !error; }   // sin el SQL-133
   if(error){ alert(error.message); return; }
   if(insPerdida) alert(insFaltaSql());
   await autoAsignarResponsable(window.__usuarioIdVisto);
 
-  // Como se está registrando la actuación desde la ficha de esta persona,
-  // si se creó (o vinculó) un proyecto, la añadimos también como beneficiaria automáticamente.
-  if(proyectoIdFinal){
-    if(!(await yaEnProyecto(proyectoIdFinal, 'usuario_id', window.__usuarioIdVisto, 'beneficiario'))){
-      await sb.from('proyecto_participantes').insert({
-        proyecto_id: proyectoIdFinal, rol: 'beneficiario', usuario_id: window.__usuarioIdVisto, anadido_por_email: CURRENT_USER.email
-      });
-    }
+  // v350 · Los demás proyectos marcados y, en cada uno, la persona como beneficiaria
+  let avisoProy = '';
+  if(proyIds.length){
+    const nuevaId = insData && insData[0] && insData[0].id;
+    if(nuevaId) avisoProy = await apGuardar(nuevaId, proyIds);
+    await apBeneficiaria(window.__usuarioIdVisto, avisoProy && window.__apFalta ? proyIds.slice(0, 1) : proyIds);
   }
+  if(avisoProy) alert(avisoProy);
 
   await verPersonaStaff(window.__usuarioIdVisto, window.__origenPersonaVista);
   fichaAviso(window.__usuarioIdVisto, 'guardado');
