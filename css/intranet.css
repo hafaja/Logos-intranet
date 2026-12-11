@@ -2749,3 +2749,8 @@ body.m3-sin-scroll{overflow:hidden;}
 .ap-op.on{border-color:#2e7d32;background:#eaf6ea;font-weight:700}
 .ap-res{font-size:12px;margin-top:4px}
 .m4-act-py{font-size:12px;margin:3px 0;color:#2e5d3a}
+
+/* v351 · Proyectos en el panel «Trámite / actuación» */
+.m3-proy-f{transition:background .2s}
+.m3-proy-f.m3-proy-on{background:#eef7ee;border:1.5px solid #9fcf9f;border-radius:14px;padding:10px}
+.m3-proy-f.m3-proy-on>label{color:#1f5f2a}
