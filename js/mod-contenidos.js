@@ -431,35 +431,90 @@ function subvAccion(f){
 }
 
 // ← 01-intranet.js
+// v354 · Ideas del nuevo panel de Kizuna: entidad que pide, hora límite, contador en tiempo real,
+//        pestañas Pendientes / Pedidas / Todas y «¿Pedida?» con un clic en el calendario.
+const SUBV_ENTIDADES = [['logos', 'Associació Logos', 'Associació Logos'], ['joves', 'Joves en Acció', 'Joves en Acció'], ['otra', 'Otra entidad', 'Una altra entitat']];
+function subvEntidadTxt(f){ const e = SUBV_ENTIDADES.find(x => x[0] === (f && f.entidad)); return e ? acL(e[1], e[2]) : acL('Associació Logos', 'Associació Logos'); }
+function subvEntidadChip(f){ const k = (f && f.entidad) || 'logos'; return `<span class="sv-ent sv-ent-${escAttr(k)}">${k === 'joves' ? '🧡' : k === 'otra' ? '🏢' : '🏛️'} ${escAttr(subvEntidadTxt(f))}</span>`; }
+function subvHora(f){ const h = String((f && f.hora_limite) || '').slice(0, 5); return /^\d{2}:\d{2}$/.test(h) ? h : ''; }
+// Momento exacto del cierre (si no hay hora: a las 23:59)
+function subvFin(f){ if(!f || !f.fecha_limite) return null; const h = subvHora(f) || '23:59'; const d = new Date(f.fecha_limite + 'T' + h + ':00'); return isNaN(d) ? null : d.getTime(); }
+function subvQuedaTxt(fin){
+  const ms = fin - Date.now();
+  if(ms <= 0) return acL('cerrada', 'tancada');
+  const min = Math.floor(ms / 60000), d = Math.floor(min / 1440), h = Math.floor((min % 1440) / 60), m = min % 60;
+  if(d >= 2) return acL(`quedan ${d} días`, `queden ${d} dies`);
+  if(d === 1) return acL(`queda 1 día y ${h} h`, `queda 1 dia i ${h} h`);
+  if(h >= 1) return acL(`quedan ${h} h ${m} min`, `queden ${h} h ${m} min`);
+  return acL(`quedan ${m} min`, `queden ${m} min`);
+}
+function subvTick(){
+  const els = document.querySelectorAll('[data-sv-fin]');
+  if(!els.length){ clearInterval(window.__subvTimer); window.__subvTimer = null; return; }
+  els.forEach(e => { const fin = Number(e.getAttribute('data-sv-fin')); e.textContent = subvQuedaTxt(fin); e.classList.toggle('sv-cerrada', fin <= Date.now()); });
+}
+function subvTickIniciar(){ if(!window.__subvTimer) window.__subvTimer = setInterval(subvTick, 30000); setTimeout(subvTick, 50); }
+const subvPedida = f => ['presentada', 'concedida'].includes(f.estado);
+// Barra de plazos (fichas de colores) + contador en tiempo real de lo que cierra en 7 días
+function subvUrgentesHtml(conv){
+  const vivas = conv.filter(f => !subvEsDon(f) && f.activo !== false && ['seguimiento', 'abierta'].includes(f.estado) && subvPlazo(f));
+  const conD = vivas.map(f => ({ f, d: subvDias(subvPlazo(f)), fin: subvFin(f) })).filter(o => o.d !== null && o.d >= 0).sort((a, b) => a.d - b.d || (a.fin || 0) - (b.fin || 0));
+  if(!conD.length) return '';
+  const color = o => !o.f.fecha_limite ? 'gris' : o.d <= 7 ? 'roja' : o.d <= 30 ? 'naranja' : 'verde';
+  const chips = conD.slice(0, 14).map(o => `<button type="button" class="sv-chip sv-chip-${color(o)}" onclick="subvSel('${o.f.id}');const d=document.getElementById('sv-det');if(d)d.scrollIntoView({behavior:'smooth',block:'start'})">${o.f.fecha_limite ? '' : '≈ '}${escAttr(o.f.titulo)}: ${o.f.fecha_limite ? acL('cierra', 'tanca') : acL('prevista', 'prevista')} ${subvFecha(subvPlazo(o.f))}${subvHora(o.f) ? ' ' + subvHora(o.f) + 'h' : ''}${subvImporteNum(o.f.importe) ? ' (' + subvEur(subvImporteNum(o.f.importe)) + ')' : ''}</button>`).join('');
+  const urg = conD.filter(o => o.f.fecha_limite && o.d <= 7);
+  const total = urg.reduce((t, o) => t + subvImporteNum(o.f.importe), 0);
+  setTimeout(subvTickIniciar, 0);
+  return `<div class="sv-chips">${chips}</div>
+    ${urg.length ? `<div class="sv-urg"><b>⏱️ ${acL('Contador en tiempo real', 'Comptador en temps real')}:</b> ${urg.map(o => `<button class="link-btn" onclick="subvSel('${o.f.id}');document.getElementById('sv-det').scrollIntoView({behavior:'smooth',block:'start'})"><b>${escAttr(o.f.titulo)}</b></button>${subvImporteNum(o.f.importe) ? ' (' + subvEur(subvImporteNum(o.f.importe)) + ')' : ''} ${acL('cierra el', 'tanca el')} ${subvFecha(o.f.fecha_limite)}${subvHora(o.f) ? ' ' + acL('a las', 'a les') + ' ' + subvHora(o.f) : ''} · <b data-sv-fin="${o.fin}">${subvQuedaTxt(o.fin)}</b>`).join(' · ')}
+      ${total ? `<div style="margin-top:4px;"><b>${acL('En juego en estos plazos', 'En joc en aquests terminis')}: ${subvEur(total)}</b></div>` : ''}</div>` : ''}`;
+}
+async function subvPedidaToggle(id, ev){
+  if(ev) ev.stopPropagation();
+  const f = subvFila(id); if(!f) return;
+  if(f.estado === 'concedida') return;
+  if(f.estado === 'presentada'){
+    if(!confirm(acL('¿Volver a ponerla como «pendiente» (no pedida)?', 'Tornar-la a posar com a «pendent» (no demanada)?'))) return;
+    await subvGuardar(id, { estado: 'abierta', presentada_en: null }, true); return;
+  }
+  await subvMarcarPresentada(id);
+}
 function subvCalendarioHtml(conv){
-  const filas = conv.filter(f => f.activo !== false && (['seguimiento', 'abierta'].includes(f.estado) || (subvEsDon(f) && f.estado === 'presentada')))
-    .map(f => ({ f, p: subvPrioridad(f), d: subvDias(subvPlazo(f)) }))
-    .sort((a, b) => a.p.n - b.p.n || (a.d === null ? 9e9 : a.d) - (b.d === null ? 9e9 : b.d));
-  if(!filas.length) return '';
-  const resto = o => { if(subvEsDon(o.f)) return acL('Abierto todo el año', 'Obert tot l\'any'); if(o.d === null) return '—'; if(o.d < 0) return acL('Vencida', 'Vençuda');
+  const st = window.__subv, filtro = st.calFiltro || 'pend';
+  const activa = f => f.activo !== false;
+  const pend = conv.filter(f => activa(f) && ['seguimiento', 'abierta'].includes(f.estado));
+  const ped = conv.filter(f => activa(f) && subvPedida(f));
+  const base = filtro === 'pedidas' ? ped : filtro === 'todas' ? pend.concat(ped) : pend;
+  const filas = base.map(f => ({ f, p: subvPrioridad(f), d: subvDias(subvPlazo(f)), fin: subvFin(f) }))
+    .sort((a, b) => (subvPedida(a.f) - subvPedida(b.f)) || a.p.n - b.p.n || (a.d === null ? 9e9 : a.d) - (b.d === null ? 9e9 : b.d));
+  if(!pend.length && !ped.length) return '';
+  const tab = (k, ic, t, n) => `<button type="button" class="sv-ftab${filtro === k ? ' on' : ''}" onclick="window.__subv.calFiltro='${k}';renderSubvencionesScreen()">${ic} ${t} (${n})</button>`;
+  const resto = o => {
+    if(subvPedida(o.f)) return o.f.estado === 'concedida' ? `<b style="color:#1E7A46;">🎉 ${acL('Concedida', 'Concedida')}</b>` : `<span class="subtle">${acL('Pedida', 'Demanada')}${o.f.presentada_en ? ' ' + subvFecha(o.f.presentada_en) : ''}</span>`;
+    if(subvEsDon(o.f)) return acL('Abierto todo el año', 'Obert tot l\'any');
+    if(o.d === null) return '—'; if(o.d < 0) return acL('Plazo terminado', 'Termini finalitzat');
+    if(o.f.fecha_limite && o.d <= 2 && o.fin) return `<b class="sv-r-${o.p.c}" data-sv-fin="${o.fin}">${subvQuedaTxt(o.fin)}</b>`;
     const t = o.d === 0 ? acL('Hoy', 'Avui') : o.d === 1 ? acL('Mañana', 'Demà') : (o.f.fecha_limite ? '' : '≈ ') + o.d + ' ' + acL('días', 'dies'); return `<b class="sv-r-${o.p.c}">${t}</b>`; };
+  const pedidaBtn = f => f.estado === 'concedida' ? `<span class="sv-ped sv-ped-ok">🎉 ${acL('Concedida', 'Concedida')}</span>`
+    : subvPedida(f) ? `<button type="button" class="sv-ped sv-ped-ok" title="${acL('Tocar para volver a pendiente', 'Tocar per tornar a pendent')}" onclick="subvPedidaToggle('${f.id}', event)">✅ ${acL('Pedida', 'Demanada')}</button>`
+    : `<button type="button" class="sv-ped" title="${acL('Tocar cuando ya se haya presentado', 'Tocar quan ja s\'hagi presentat')}" onclick="subvPedidaToggle('${f.id}', event)">⏳ ${acL('No pedida', 'No demanada')}</button>`;
   return `<div class="panel-card sv-cal">
-    <h3>📅 ${acL('Calendario y prioridades', 'Calendari i prioritats')} <small>${acL('toca una fila para abrirla', 'toca una fila per obrir-la')}</small></h3>
-    <div class="sv-cal-w"><table>
-      <thead><tr><th>${acL('Prioridad', 'Prioritat')}</th><th>${acL('Convocatoria', 'Convocatòria')}</th><th>${acL('Organismo', 'Organisme')}</th><th>${acL('Importe / qué pedimos', 'Import / què demanem')}</th><th>${acL('Fecha límite', 'Data límit')}</th><th>${acL('Tiempo restante', 'Temps restant')}</th><th>${acL('Acción recomendada', 'Acció recomanada')}</th></tr></thead>
-      <tbody>${filas.map(o => `<tr onclick="subvSel('${o.f.id}');const d=document.getElementById('sv-det');if(d)d.scrollIntoView({behavior:'smooth',block:'start'});">
+    <h3>📅 ${acL('Calendario y prioridades', 'Calendari i prioritats')} <small>${acL('toca una fila para abrirla, o «No pedida» cuando ya se haya presentado', 'toca una fila per obrir-la, o «No demanada» quan ja s\'hagi presentat')}</small></h3>
+    <div class="sv-ftabs">${tab('pend', '⏳', acL('Pendientes', 'Pendents'), pend.length)}${tab('pedidas', '✅', acL('Pedidas', 'Demanades'), ped.length)}${tab('todas', '📋', acL('Todas', 'Totes'), pend.length + ped.length)}</div>
+    ${filas.length ? `<div class="sv-cal-w"><table>
+      <thead><tr><th>${acL('Prioridad', 'Prioritat')}</th><th>${acL('Entidad que pide', 'Entitat que demana')}</th><th>${acL('Convocatoria', 'Convocatòria')}</th><th>${acL('Importe / qué pedimos', 'Import / què demanem')}</th><th>${acL('Fecha límite', 'Data límit')}</th><th>${acL('Tiempo restante', 'Temps restant')}</th><th>${acL('Siguiente paso', 'Següent pas')}</th><th>${acL('¿Pedida?', 'Demanada?')}</th></tr></thead>
+      <tbody>${filas.map(o => `<tr class="${subvPedida(o.f) ? 'sv-tr-ped' : ''}" onclick="subvSel('${o.f.id}');const d=document.getElementById('sv-det');if(d)d.scrollIntoView({behavior:'smooth',block:'start'});">
         <td><span class="sv-pri sv-pri-${o.p.c}">${o.p.t}</span></td>
-        <td><strong>${escAttr(o.f.titulo)}</strong>${o.f.estado === 'presentada' ? ` <span class="chip" style="font-size:10.5px;">${acL('pedida', 'demanada')}</span>` : ''}</td>
-        <td>${escAttr(o.f.organismo || '')}</td>
+        <td>${subvEntidadChip(o.f)}</td>
+        <td><strong>${escAttr(o.f.titulo)}</strong><br><small class="subtle">${escAttr(o.f.organismo || '')}</small></td>
         <td>${escAttr(o.f.importe || '—')}</td>
-        <td>${subvEsDon(o.f) ? '—' : (o.f.fecha_limite ? '<b>' + subvFecha(o.f.fecha_limite) + '</b>' : (o.f.fecha_prevista ? '≈ ' + subvFecha(o.f.fecha_prevista) : '—'))}</td>
+        <td>${subvEsDon(o.f) ? '—' : (o.f.fecha_limite ? '<b>' + subvFecha(o.f.fecha_limite) + '</b>' + (subvHora(o.f) ? '<br><small>' + subvHora(o.f) + ' h</small>' : '') : (o.f.fecha_prevista ? '≈ ' + subvFecha(o.f.fecha_prevista) : '—'))}</td>
         <td>${resto(o)}</td>
-        <td>${escAttr(subvAccion(o.f))}</td></tr>`).join('')}</tbody>
-    </table></div>
+        <td>${subvPedida(o.f) ? '' : escAttr(subvAccion(o.f))}</td>
+        <td>${pedidaBtn(o.f)}</td></tr>`).join('')}</tbody>
+    </table></div>` : `<p class="subtle" style="margin:6px 0;">${filtro === 'pedidas' ? acL('Todavía no hay ninguna pedida.', 'Encara no n\'hi ha cap de demanada.') : acL('No hay pendientes.', 'No n\'hi ha de pendents.')}</p>`}
     <p class="subtle" style="font-size:11.5px;margin:6px 0 0;">${acL('Prioridad 1: cierra en 15 días o menos · Prioridad 2: en 45 días · Prioridad 3: más adelante o con fecha aún prevista. Las fechas salen siempre de la convocatoria oficial.', 'Prioritat 1: tanca en 15 dies o menys · Prioritat 2: en 45 dies · Prioritat 3: més endavant o amb data encara prevista. Les dates surten sempre de la convocatòria oficial.')}</p>
   </div>`;
-}
-
-// ← 01-intranet.js
-function subvUrgentesHtml(conv){
-  const urg = conv.filter(f => !subvEsDon(f) && f.activo !== false && ['seguimiento', 'abierta'].includes(f.estado) && f.fecha_limite).map(f => ({ f, d: subvDias(f.fecha_limite) })).filter(o => o.d >= 0 && o.d <= 15).sort((a, b) => a.d - b.d);
-  if(!urg.length) return '';
-  return `<div class="sv-urg"><span>⚠️ <b>${acL('Atención, plazos:', 'Atenció, terminis:')}</b> ${urg.map(o => `<button class="link-btn" onclick="subvSel('${o.f.id}');document.getElementById('sv-det').scrollIntoView({behavior:'smooth',block:'start'})"><b>${escAttr(o.f.titulo)}</b></button> ${acL('cierra el', 'tanca el')} ${subvFecha(o.f.fecha_limite)} (${o.d === 0 ? acL('¡hoy!', 'avui!') : o.d + ' ' + acL('días', 'dies')})`).join(' · ')}.</span></div>`;
 }
 
 // ← 01-intranet.js
@@ -717,7 +772,7 @@ function subvDetalleHtml(f){
   return `
     <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start;">
       <div style="min-width:0;flex:1;">
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">${f.categoria ? `<span class="chip">${escAttr(f.categoria)}</span>` : ''}${f.origen === 'ia' ? `<span class="chip gold" title="${acL('Comprobar en la web oficial', 'Comprovar a la web oficial')}">🤖 ${acL('Encontrada con IA', 'Trobada amb IA')}</span>` : ''}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">${subvEntidadChip(f)}${f.categoria ? `<span class="chip">${escAttr(f.categoria)}</span>` : ''}${f.origen === 'ia' ? `<span class="chip gold" title="${acL('Comprobar en la web oficial', 'Comprovar a la web oficial')}">🤖 ${acL('Encontrada con IA', 'Trobada amb IA')}</span>` : ''}</div>
         <h3 style="margin:0 0 4px;font-size:18px;line-height:1.3;">${escAttr(f.titulo)}</h3>
         <div class="subtle" style="font-size:13px;margin:0;">${escAttr(f.organismo || '')}${f.importe ? ' · <strong>' + escAttr(f.importe) + '</strong>' : ''}</div>
         <div style="font-size:13px;margin-top:6px;">📅 ${f.fecha_apertura ? acL('Abre', 'Obre') + ' ' + subvFecha(f.fecha_apertura) + ' · ' : ''}${!f.fecha_limite && f.fecha_prevista ? `${acL('Plazo previsto:', 'Termini previst:')} <strong>≈ ${subvFecha(f.fecha_prevista)}</strong> <span class="chip" style="font-size:11px;background:#EEF0F4;color:var(--ink-soft);">${acL('prevista, sin publicar', 'prevista, sense publicar')}</span>` : `${acL('Plazo:', 'Termini:')} <strong>${subvFecha(f.fecha_limite)}</strong>`}${d !== null && ['seguimiento', 'abierta'].includes(f.estado) ? ` <span class="chip ${d < 0 ? '' : (d <= 7 ? 'off' : 'gold')}" style="font-size:11px;">${d < 0 ? acL('vencido', 'vençut') : subvQuedan(d)}</span>` : ''}</div>
@@ -750,6 +805,8 @@ function subvDetalleHtml(f){
           <select id="svf-cat" style="margin-bottom:6px;"><option value="">${acL('Categoría…', 'Categoria…')}</option>${SUBV_CATEGORIAS.map(c => `<option ${c === f.categoria ? 'selected' : ''}>${c}</option>`).join('')}</select>
           ${inp('svf-url', f.url, 'https://…', 'url')}
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><label class="subtle" style="font-size:12px;margin:0;">${acL('Abre', 'Obre')}${inp('svf-ap', f.fecha_apertura, '', 'date')}</label><label class="subtle" style="font-size:12px;margin:0;">${acL('Fecha límite', 'Data límit')}${inp('svf-lim', f.fecha_limite, '', 'date')}</label></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><label class="subtle" style="font-size:12px;margin:0;">${acL('Hora límite (si la dice: p. ej. 14:00)', 'Hora límit (si la diu: p. ex. 14:00)')}${inp('svf-hora', subvHora(f), '', 'time')}</label>
+            <label class="subtle" style="font-size:12px;margin:0;">${acL('Entidad que la pide', 'Entitat que la demana')}<select id="svf-ent" style="margin-bottom:6px;">${SUBV_ENTIDADES.map(e => `<option value="${e[0]}" ${(f.entidad || 'logos') === e[0] ? 'selected' : ''}>${acL(e[1], e[2])}</option>`).join('')}</select></label></div>
           <label class="subtle" style="font-size:12px;margin:0;">${acL('Fecha prevista (si aún no está publicada)', 'Data prevista (si encara no està publicada)')}${inp('svf-prev', f.fecha_prevista, '', 'date')}</label>
           ${inp('svf-imp', f.importe, acL('Importe', 'Import'))}${inp('svf-linea', f.linea, acL('Encaje con Logos', 'Encaix amb Logos'))}${inp('svf-notas', f.notas, acL('Notas', 'Notes'))}
           ${inp('svf-mail', f.contacto_email, acL('Correo de contacto', 'Correu de contacte'), 'email')}${inp('svf-tel', f.contacto_tel, acL('Teléfono', 'Telèfon'))}
@@ -856,6 +913,10 @@ async function subvGuardarFicha(id){
   const url = v('svf-url'); if(url && !formacionUrlValida(url)){ alert(acL('El enlace debe empezar por https://', 'L\'enllaç ha de començar per https://')); return; }
   const mail = v('svf-mail'); if(mail && !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(mail)){ alert(acL('El correo no es válido.', 'El correu no és vàlid.')); return; }
   const c = { titulo, organismo: v('svf-org') || null, categoria: v('svf-cat') || null, url: url || null, fecha_apertura: v('svf-ap') || null, fecha_limite: v('svf-lim') || null, fecha_prevista: v('svf-prev') || null, importe: v('svf-imp') || null, linea: v('svf-linea') || null, notas: v('svf-notas') || null, contacto_email: mail || null, contacto_tel: v('svf-tel') || null };
+  // v354 · hora límite y entidad (SQL-145): solo si la tabla ya tiene las columnas
+  const hora = v('svf-hora'), ent = v('svf-ent') || 'logos';
+  if('hora_limite' in f) c.hora_limite = hora || null; else if(hora){ alert(acL('Para guardar la hora límite hay que ejecutar el SQL-145 en Supabase.', 'Per desar l\'hora límit cal executar l\'SQL-145 a Supabase.')); }
+  if('entidad' in f) c.entidad = ent === 'logos' ? null : ent; else if(ent !== 'logos'){ alert(acL('Para guardar la entidad hay que ejecutar el SQL-145 en Supabase.', 'Per desar l\'entitat cal executar l\'SQL-145 a Supabase.')); }
   if((f.fecha_limite || null) !== c.fecha_limite) c.avisos_enviados = [];
   await subvGuardar(id, c, true);
 }
