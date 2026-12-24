@@ -33,8 +33,8 @@ async function agAbrir(preUsuarioId, preNombre){
     <div class="ag-sin"><input id="ag-sinficha" placeholder="${acL('¿No tiene ficha? Escribe su nombre y pulsa Añadir', 'No té fitxa? Escriu el seu nom i prem Afegir')}" onkeydown="if(event.key==='Enter'){event.preventDefault();agAnadirSinFicha();}"><button class="m4-btn" onclick="agAnadirSinFicha()">➕ ${acL('Añadir', 'Afegir')}</button></div>
     <div class="ag-paso"><span>2</span><b>${acL('Marca quién ha venido', 'Marca qui ha vingut')}</b> <small id="ag-cuenta"></small><button type="button" class="m4-btn ag-hoja" onclick="agHojaFirmas()">🖨️ ${acL('Hoja de asistencia y firmas', 'Full d\'assistència i signatures')}</button></div>
     <div id="ag-lista" class="ag-lista"></div>
-    <div class="ag-paso"><span>3</span><b>${acL('La actuación (una vez para todo el grupo)', 'L\'actuació (un cop per a tot el grup)')}</b></div>
-    <div class="ag-tipos">${AG_TIPOS.map((t, i) => `<label class="ra-tipo"><input type="radio" name="ag-tipo" value="${escAttr(t[0])}" ${i === 0 ? 'checked' : ''}> ${t[1]} ${acL(t[0], t[2])}</label>`).join('')}</div>
+    <div class="ag-paso"><span>3</span><b>${acL('La actuación (una vez para todo el grupo)', 'L\'actuació (un cop per a tot el grup)')}</b> <small class="subtle">${acL('· puedes marcar más de un tipo', '· pots marcar més d\'un tipus')}</small></div>
+    <div class="ag-tipos">${AG_TIPOS.map((t, i) => `<label class="ra-tipo"><input type="checkbox" name="ag-tipo" value="${escAttr(t[0])}" ${i === 0 ? 'checked' : ''}> ${t[1]} ${acL(t[0], t[2])}</label>`).join('')}</div>
     <div class="ag-g3">
       <div class="field"><label>${acL('Fecha', 'Data')}</label><input type="date" id="ag-fecha" value="${isoLocal()}"></div>
       <div class="field"><label>${acL('Duración (min)', 'Durada (min)')}</label><input type="number" id="ag-dur" min="5" step="5" value="90"></div>
@@ -84,12 +84,12 @@ async function agCargarGrupo(tipo, id){
     ids = (r.data || []).map(x => x.usuario_id).filter(Boolean);
     nombre = ((window.__agProyectos || []).find(p => String(p.id) === String(id)) || {}).nombre || '';
     const v = document.getElementById('ag-proy-vinc'); if(v) v.value = id;
-    const t = document.querySelector('input[name="ag-tipo"][value="Sesión de proyecto"]'); if(t) t.checked = true;
+    agTiposMarcar(['Sesión de proyecto']);
   } else {
     const r = await sb.from('cursos_inscripciones').select('usuario_id').eq('curso_id', id).eq('estado', 'inscrito');
     ids = (r.data || []).map(x => x.usuario_id).filter(Boolean);
     nombre = ((window.__agCursos || []).find(c => String(c.id) === String(id)) || {}).nombre || '';
-    const t = document.querySelector('input[name="ag-tipo"][value="Formación"]'); if(t) t.checked = true;
+    agTiposMarcar(['Formación']);
   }
   const tit = document.getElementById('ag-titulo'); if(tit && !tit.value) tit.value = nombre;
   window.__ag.origen = tipo; window.__ag.origenId = id; window.__ag.origenNombre = nombre;
@@ -114,7 +114,11 @@ function agAnadirSinFicha(){
 }
 
 // ---------- Consentimiento de Logos para personas SIN ficha (SQL-88) ----------
-function agActividad(){ const v = id => ((document.getElementById(id) || {}).value || '').trim(); return [v('ag-titulo') || ((document.querySelector('input[name="ag-tipo"]:checked') || {}).value || ''), v('ag-fecha')].filter(Boolean).join(' · '); }
+// v357 · Se puede marcar más de un tipo: se guarda como «Formación + Taller (grupal)» (las cifras lo leen por palabras)
+function agTipos(){ return Array.from(document.querySelectorAll('input[name="ag-tipo"]:checked')).map(x => x.value); }
+function agTipoTxt(){ return agTipos().join(' + '); }
+function agTiposMarcar(l){ document.querySelectorAll('input[name="ag-tipo"]').forEach(x => { x.checked = l.includes(x.value); }); }
+function agActividad(){ const v = id => ((document.getElementById(id) || {}).value || '').trim(); return [v('ag-titulo') || agTipoTxt(), v('ag-fecha')].filter(Boolean).join(' · '); }
 async function agConsGuardar(i, metodo, extra){
   const p = window.__ag.personas[i]; if(!p) return false;
   const fila = Object.assign({ nombre: p.nombre, metodo, actividad: agActividad() || null, fecha: ((document.getElementById('ag-fecha') || {}).value) || isoLocal(), registrado_por_email: CURRENT_USER.email }, extra || {});
@@ -166,7 +170,7 @@ function agQrCerrar(cancelar){
 // Hoja de asistencia y firmas (con la cláusula de protección de datos de Logos)
 function agHojaFirmas(){
   const v = id => ((document.getElementById(id) || {}).value || '').trim();
-  const tipo = (document.querySelector('input[name="ag-tipo"]:checked') || {}).value || '';
+  const tipo = agTipoTxt();
   const P = window.__ag.personas, filas = P.map(p => p.nombre).concat(Array(Math.max(6, 18 - P.length)).fill(''));
   const fecha = v('ag-fecha') ? new Date(v('ag-fecha') + 'T00:00:00').toLocaleDateString('es-ES') : '';
   const cuerpo = `<div class="logo"><div><b>Logos λ</b><br>Associació Logos · Projectes Socials</div><div style="text-align:right">Hoja de asistencia y firmas<br>${escAttr(tipo)}</div></div>
@@ -210,7 +214,8 @@ async function agGuardar(){
   const sinCons = presentes.filter(p => !p.id && !p.cons);
   if(sinCons.length) return fallo('🔒 ' + acL(`Sin consentimiento firmado no se pueden guardar datos de: ${sinCons.map(p => escAttr(p.nombre)).join(', ')}. Que firme con el QR o en la hoja de papel, o desmárcala.`, `Sense consentiment signat no es poden desar dades de: ${sinCons.map(p => escAttr(p.nombre)).join(', ')}. Que signi amb el QR o al full de paper, o desmarca-la.`));
   const v = id => ((document.getElementById(id) || {}).value || '').trim();
-  const tipo = (document.querySelector('input[name="ag-tipo"]:checked') || {}).value || 'Sesión grupal';
+  if(!agTipos().length) return fallo(acL('Marca al menos un tipo de actuación (Formación, Taller…).', 'Marca almenys un tipus d\'actuació (Formació, Taller…).'));
+  const tipo = agTipoTxt() || 'Sesión grupal';
   const desc = v('ag-desc'), titulo = v('ag-titulo');
   if(!desc && !titulo) return fallo(acL('Escribe el título o qué se ha hecho.', 'Escriu el títol o què s\'ha fet.'));
   const b = document.getElementById('ag-btn'); b.disabled = true; b.textContent = '⏳ ' + acL('Guardando…', 'Desant…');

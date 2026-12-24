@@ -2080,7 +2080,35 @@ async function fichAjustesPintar(){
         <span><button class="link-btn" style="font-size:12px;" onclick="puestoActivar(${p.id}, ${p.activo === false})">${p.activo === false ? L('Activar', 'Activar') : L('Pausar', 'Pausar')}</button> <button class="link-btn" style="font-size:12px;color:var(--alert);" onclick="puestoBorrar(${p.id})">${L('Quitar', 'Treure')}</button></span></div>`).join('') : `<div class="empty-note">${L('Todavía no hay ningún ordenador marcado.', 'Encara no hi ha cap ordinador marcat.')}</div>`}
       ${este ? `<p style="margin:10px 0 0;font-size:13px;">✅ ${L('Este ordenador ya es de la oficina', 'Aquest ordinador ja és de l\'oficina')}: <strong>${escAttr(este.nombre)}</strong></p>`
         : `<button class="primary-btn" style="width:auto;margin:10px 0 0;" onclick="puestoMarcarEste()">💻 ${L('Marcar ESTE ordenador como de la oficina', 'Marcar AQUEST ordinador com a de l\'oficina')}</button>`}
-    </div>`;
+    </div>
+    <div class="fich-aj" id="fich-red-aj">${await fichRedAjustesHtml()}</div>`;
+}
+// v356 · Fichar (y entrar) solo desde la red de la oficina (SQL-146). Lo comprueba la base de datos.
+async function fichRedAjustesHtml(){
+  const L = (es, cc) => LANG_I === 'ca' ? cc : es, cfg = window.__configOficina || {};
+  const { data: st, error } = await sb.rpc('logos_red_estado');
+  if(error || !('redes_oficina' in cfg)) return `<h4>🔒 ${L('Solo desde la red de la oficina', 'Només des de la xarxa de l\'oficina')}</h4><div class="info-box info-box-gold">${L('Para poder activarlo falta ejecutar el SQL-146 en Supabase.', 'Per poder-ho activar cal executar l\'SQL-146 a Supabase.')}</div>`;
+  const redes = cfg.redes_oficina || [], yaEsta = st.red && redes.includes(st.red);
+  return `<h4>🔒 ${L('Solo desde la red de la oficina', 'Només des de la xarxa de l\'oficina')}</h4>
+    <p class="subtle" style="font-size:12.5px;margin:0 0 8px;">${L('La base de datos mira desde qué conexión a internet llega el fichaje. Fuera de la red de la oficina (datos del móvil, casa, otra ciudad) no deja fichar, aunque se use un móvil en «versión ordenador» o un portátil. No afecta a administración, RR. HH., Soporte ni a quien tenga «📱 Móvil» en Equipo.', 'La base de dades mira des de quina connexió a internet arriba el fitxatge. Fora de la xarxa de l\'oficina (dades del mòbil, casa, una altra ciutat) no deixa fitxar, encara que es faci servir un mòbil en «versió ordinador» o un portàtil. No afecta l\'administració, RR. HH., Suport ni qui tingui «📱 Mòbil» a Equip.')}</p>
+    <div class="panel-stat-row"><span>🌐 ${L('Conexión desde la que estás ahora', 'Connexió des de la qual ets ara')}: <strong>${escAttr(st.red || L('no se sabe', 'no se sap'))}</strong></span><span>${st.red ? (yaEsta ? `<span class="chip good">${L('es de la oficina', 'és de l\'oficina')}</span>` : `<button class="link-btn" onclick="fichRedAnadir()">➕ ${L('Es de la oficina', 'És de l\'oficina')}</button>`) : ''}</span></div>
+    ${redes.length ? redes.map(r => `<div class="panel-stat-row"><span>🏢 ${escAttr(r)}</span><span><button class="link-btn" style="font-size:12px;color:var(--alert);" onclick="fichRedQuitar('${escAttr(r)}')">${L('Quitar', 'Treure')}</button></span></div>`).join('') : `<p class="subtle" style="font-size:12.5px;">${L('Todavía no hay ninguna red guardada. Hazlo desde un ordenador conectado al wifi o al cable de la oficina.', 'Encara no hi ha cap xarxa desada. Fes-ho des d\'un ordinador connectat al wifi o al cable de l\'oficina.')}</p>`}
+    <label style="display:flex;gap:8px;align-items:center;margin-top:10px;"><input type="checkbox" id="fich-solo-red" style="width:auto;" ${cfg.fichar_solo_red ? 'checked' : ''} ${redes.length ? '' : 'disabled'}> ${L('Solo se puede FICHAR desde la red de la oficina', 'Només es pot FITXAR des de la xarxa de l\'oficina')}</label>
+    <label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" id="entrar-solo-red" style="width:auto;" ${cfg.entrar_solo_red ? 'checked' : ''} ${redes.length ? '' : 'disabled'}> ${L('Y solo se puede ENTRAR en la Intranet desde la red de la oficina', 'I només es pot ENTRAR a la Intranet des de la xarxa de l\'oficina')}</label>
+    <button class="primary-btn" style="width:auto;margin:8px 0 0;" onclick="fichRedGuardar()">💾 ${L('Guardar', 'Desar')}</button>
+    <p class="subtle" style="font-size:12px;margin:8px 0 0;">⚠️ ${L('Si la compañía de internet cambia la dirección de la oficina (pasa a veces tras un corte), nadie podrá fichar hasta que añadas la nueva aquí. Si tenéis dos conexiones (wifi y cable, o dos locales), añadid las dos.', 'Si la companyia d\'internet canvia l\'adreça de l\'oficina (passa de vegades després d\'un tall), ningú no podrà fitxar fins que hi afegeixis la nova. Si teniu dues connexions (wifi i cable, o dos locals), afegiu-les totes dues.')}</p>`;
+}
+async function fichRedRepintar(){ window.__configOficina = null; await fichConfig(); const h = document.getElementById('fich-red-aj'); if(h) h.innerHTML = await fichRedAjustesHtml(); }
+async function fichRedAnadir(){
+  if(!confirm(acL('¿Seguro que ahora estás conectado/a a la red de la OFICINA (no a los datos del móvil ni a casa)?', 'Segur que ara estàs connectat/ada a la xarxa de l\'OFICINA (no a les dades del mòbil ni a casa)?'))) return;
+  const { error } = await sb.rpc('logos_red_anadir_actual'); if(error){ alert(error.message); return; } await fichRedRepintar();
+}
+async function fichRedQuitar(r){ if(!confirm(acL('¿Quitar esta red?', 'Treure aquesta xarxa?'))) return; const { error } = await sb.rpc('logos_red_quitar', { p_red: r }); if(error){ alert(error.message); return; } await fichRedRepintar(); }
+async function fichRedGuardar(){
+  const f = document.getElementById('fich-solo-red'), e = document.getElementById('entrar-solo-red');
+  const { error } = await sb.from('configuracion_oficina').update({ fichar_solo_red: !!(f && f.checked), entrar_solo_red: !!(e && e.checked) }).eq('id', 1);
+  if(error){ alert(error.message); return; }
+  alert(acL('Guardado.', 'Desat.')); await fichRedRepintar();
 }
 
 // ← 01-intranet.js
